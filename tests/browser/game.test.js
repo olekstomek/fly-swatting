@@ -143,6 +143,7 @@ describe('the game in Chrome', { concurrency: 4 }, () => {
     assert.deepEqual(await ranking(page), []);
     assert.deepEqual(await page.evaluate(() => window.klap.store.ranking('garden-60').map((p) => p.score)), [700]);
     await page.click('#final [value=menu]');
+    await page.waitForSelector('#board li'); // the dialog closes a moment before the menu appears
     assert.match(await page.textContent('#boardTitle'), /Meadow/);
     assert.match(await page.textContent('#board'), /700/);
   });
