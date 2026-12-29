@@ -1,8 +1,8 @@
-// Tła rund. Każda scena to { attractors, paint(c, w, h, u), animate?(c, w, h, u, t) }.
-// paint() trafia raz do bufora, animate() rysuje drobne ruchome akcenty w każdej klatce.
+// Round backgrounds. A scene is { attractors, paint(c, w, h, u, txt), animate?(c, w, h, u, t) }.
+// paint() goes to a buffer once, animate() draws small moving accents every frame.
 const TAU = Math.PI * 2;
 
-// Powtarzalna losowość: tło wygląda tak samo po zmianie rozmiaru okna.
+// Repeatable randomness: the background looks the same after a window resize.
 function seeded(a) {
   return () => {
     a = (a + 0x6d2b79f5) | 0;
@@ -18,7 +18,7 @@ const box = (c, x, y, w, h, r, fill) => { c.fillStyle = fill; c.beginPath(); c.r
 
 function shadowed(c, u, fn, dx = 10, dy = 14, blur = 24, color = 'rgba(40,16,8,0.38)') {
   c.save();
-  const k = c.getTransform().a; // cienie canvasa nie znają skali DPR
+  const k = c.getTransform().a; // canvas shadows ignore the DPR scale
   c.shadowColor = color;
   c.shadowBlur = blur * u * k;
   c.shadowOffsetX = dx * u * k;
@@ -53,10 +53,10 @@ function blob(c, x, y, r, rnd, fill, wobble = 0.35) {
   c.fill();
 }
 
-// ---------- 1. Kuchnia: cerata w kratę, ciasto, dżem i kawa ----------
+// ---------- 1. Kitchen: checked oilcloth, cake, jam and coffee ----------
 const kitchen = {
   attractors: [{ x: 0.2, y: 0.66, r: 95 }, { x: 0.73, y: 0.34, r: 70 }, { x: 0.83, y: 0.78, r: 90 }],
-  paint(c, w, h, u) {
+  paint(c, w, h, u, txt) {
     const rnd = seeded(11);
     c.fillStyle = '#f7ead0';
     c.fillRect(0, 0, w, h);
@@ -70,7 +70,7 @@ const kitchen = {
     for (let x = 0; x < w + h; x += 7 * u) { c.moveTo(x, 0); c.lineTo(x - h, h); }
     c.stroke();
 
-    // talerz z sernikiem
+    // plate with cheesecake
     const px = w * 0.2;
     const py = h * 0.66;
     const pr = 150 * u;
@@ -97,7 +97,7 @@ const kitchen = {
     }
     c.restore();
 
-    // rozlany dżem i nakrętka
+    // spilled jam and its lid
     const jx = w * 0.73;
     const jy = h * 0.34;
     shadowed(c, u, () => blob(c, jx, jy, 74 * u, rnd, '#a31632'), 2, 3, 5);
@@ -120,10 +120,10 @@ const kitchen = {
     c.textAlign = 'center';
     c.textBaseline = 'middle';
     c.font = `700 ${17 * u}px "Barlow Semi Condensed", sans-serif`;
-    c.fillText('DŻEM', lx, ly - 7 * u);
+    c.fillText(txt.jam, lx, ly - 7 * u);
     c.fillText('1987', lx, ly + 12 * u);
 
-    // kawa
+    // coffee
     const kx = w * 0.83;
     const ky = h * 0.78;
     c.strokeStyle = 'rgba(110,62,24,0.35)';
@@ -142,7 +142,7 @@ const kitchen = {
     disc(c, kx - 6 * u, ky - 6 * u, 38 * u, '#7a4823');
     oval(c, kx - 18 * u, ky - 20 * u, 16 * u, 6 * u, -0.7, 'rgba(255,230,190,0.45)');
 
-    // okruszki
+    // crumbs
     for (let i = 0; i < 70; i++) {
       const near = i < 46;
       const a = rnd() * TAU;
@@ -156,7 +156,7 @@ const kitchen = {
   },
 };
 
-// ---------- 2. Pulpit starego komputera ----------
+// ---------- 2. An old computer desktop ----------
 function windowFrame(c, u, x, y, w, h, title, color) {
   shadowed(c, u, () => box(c, x, y, w, h, 7 * u, '#d9d4c5'), 8, 10, 18, 'rgba(8,30,34,0.45)');
   c.fillStyle = color;
@@ -179,20 +179,20 @@ function windowFrame(c, u, x, y, w, h, title, color) {
 
 const CODE = [
   [['@RestController', '#8a6d00']],
-  [['class ', '#9b2393'], ['MuchaController', '#1c5f8a'], ['(', '#333'], ['val ', '#9b2393'], ['klapka: Klapka) {', '#333']],
+  [['class ', '#9b2393'], ['FlyController', '#1c5f8a'], ['(', '#333'], ['val ', '#9b2393'], ['swatter: Swatter) {', '#333']],
   [],
-  [['    // TODO: znaleźć buga', '#77836f']],
-  [['    @PostMapping', '#8a6d00'], ['(', '#333'], ['"/klap"', '#2c7a2c'], [')', '#333']],
-  [['    fun ', '#9b2393'], ['klap', '#1c5f8a'], ['(m: Mucha) = ', '#333'], ['when', '#9b2393'], [' {', '#333']],
-  [['        m.wLocie -> ', '#333'], ['retry', '#1c5f8a'], ['(times = ', '#333'], ['3', '#b1500b'], [')', '#333']],
-  [['        else', '#9b2393'], [' -> klapka.', '#333'], ['uderz', '#1c5f8a'], ['(m)', '#333']],
+  [['    // TODO: find the bug', '#77836f']],
+  [['    @PostMapping', '#8a6d00'], ['(', '#333'], ['"/swat"', '#2c7a2c'], [')', '#333']],
+  [['    fun ', '#9b2393'], ['swat', '#1c5f8a'], ['(fly: Fly) = ', '#333'], ['when', '#9b2393'], [' {', '#333']],
+  [['        fly.isAirborne -> ', '#333'], ['retry', '#1c5f8a'], ['(times = ', '#333'], ['3', '#b1500b'], [')', '#333']],
+  [['        else', '#9b2393'], [' -> swatter.', '#333'], ['hit', '#1c5f8a'], ['(fly)', '#333']],
   [['    }', '#333']],
   [['}', '#333']],
 ];
 
 const desktop = {
   attractors: [{ x: 0.35, y: 0.42, r: 120 }, { x: 0.76, y: 0.64, r: 90 }, { x: 0.7, y: 0.25, r: 70 }],
-  paint(c, w, h, u) {
+  paint(c, w, h, u, txt) {
     const g = c.createLinearGradient(0, 0, 0, h);
     g.addColorStop(0, '#8fc9c1');
     g.addColorStop(1, '#d6e3b9');
@@ -208,7 +208,7 @@ const desktop = {
       c.fill();
     }
 
-    // ikony
+    // icons
     const icon = (i, label, draw) => {
       const x = 62 * u;
       const y = (142 + i * 116) * u;
@@ -220,35 +220,35 @@ const desktop = {
       c.fillStyle = '#17383a';
       c.fillText(label, x, y + 44 * u);
     };
-    icon(0, 'Kosz na muchy', () => {
+    icon(0, txt.bin, () => {
       c.fillStyle = '#e8e4d8';
       c.beginPath(); c.moveTo(-20 * u, -18 * u); c.lineTo(20 * u, -18 * u); c.lineTo(14 * u, 26 * u); c.lineTo(-14 * u, 26 * u); c.fill();
       box(c, -24 * u, -26 * u, 48 * u, 8 * u, 3 * u, '#b9b3a2');
     });
-    icon(1, 'przelewy.xls', () => {
+    icon(1, txt.transfers, () => {
       box(c, -20 * u, -26 * u, 40 * u, 52 * u, 3 * u, '#fdfaf1');
       c.fillStyle = '#2f8a4c';
       c.fillRect(-20 * u, -26 * u, 40 * u, 13 * u);
       for (let k = 0; k < 3; k++) c.fillRect(-14 * u, (-6 + k * 10) * u, 28 * u, 3 * u);
     });
-    icon(2, 'router', () => {
+    icon(2, txt.router, () => {
       box(c, -28 * u, 0, 56 * u, 20 * u, 4 * u, '#2f3a44');
       c.fillStyle = '#2f3a44';
       c.fillRect(-21 * u, -26 * u, 4 * u, 28 * u);
       c.fillRect(17 * u, -26 * u, 4 * u, 28 * u);
       for (let k = 0; k < 4; k++) disc(c, (-15 + k * 10) * u, 10 * u, 2.5 * u, '#7be08a');
     });
-    icon(3, 'nie_otwieraj', () => {
+    icon(3, txt.folder, () => {
       box(c, -28 * u, -20 * u, 26 * u, 10 * u, 3 * u, '#d99a12');
       box(c, -28 * u, -15 * u, 56 * u, 38 * u, 4 * u, '#f3c44b');
     });
 
-    // edytor kodu
+    // code editor
     const ex = w * 0.13;
     const ey = h * 0.17;
     const ew = Math.min(610 * u, w * 0.5);
     const eh = 372 * u;
-    windowFrame(c, u, ex, ey, ew, eh, 'MuchaController.kt', '#1f6b8f');
+    windowFrame(c, u, ex, ey, ew, eh, 'FlyController.kt', '#1f6b8f');
     c.save();
     c.beginPath(); c.rect(ex + 6 * u, ey + 36 * u, ew - 12 * u, eh - 42 * u); c.clip();
     c.fillStyle = '#fffdf6';
@@ -268,11 +268,11 @@ const desktop = {
     });
     c.restore();
 
-    // "antywirus"
+    // the "antivirus"
     const ax = w * 0.61;
     const ay = h * 0.5;
     const aw = Math.min(400 * u, w * 0.34);
-    windowFrame(c, u, ax, ay, aw, 214 * u, 'Antyrobak 2000', '#b03a22');
+    windowFrame(c, u, ax, ay, aw, 214 * u, txt.antivirus, '#b03a22');
     c.fillStyle = '#f4f0e4';
     c.fillRect(ax + 6 * u, ay + 36 * u, aw - 12 * u, 172 * u);
     c.fillStyle = '#e8a91c';
@@ -283,13 +283,13 @@ const desktop = {
     c.fillText('!', ax + 56 * u, ay + 98 * u);
     c.textAlign = 'left';
     c.font = `700 ${20 * u}px "Barlow Semi Condensed", sans-serif`;
-    c.fillText('Wykryto robaki na ekranie', ax + 106 * u, ay + 76 * u, aw - 122 * u);
+    c.fillText(txt.alert, ax + 106 * u, ay + 76 * u, aw - 122 * u);
     c.font = `500 ${17 * u}px "Barlow Semi Condensed", sans-serif`;
-    c.fillText('Zalecane działanie: klapka.', ax + 106 * u, ay + 104 * u, aw - 122 * u);
+    c.fillText(txt.advice, ax + 106 * u, ay + 104 * u, aw - 122 * u);
     box(c, ax + 24 * u, ay + 148 * u, aw - 48 * u, 24 * u, 3 * u, '#cfc8b5');
     box(c, ax + 26 * u, ay + 150 * u, (aw - 52 * u) * 0.99, 20 * u, 3 * u, '#3d8b37');
 
-    // pasek zadań
+    // taskbar
     c.fillStyle = '#d9d4c5';
     c.fillRect(0, h - 46 * u, w, 46 * u);
     c.fillStyle = '#f6f2e6';
@@ -298,15 +298,15 @@ const desktop = {
     c.fillStyle = '#fff';
     c.font = `700 ${18 * u}px "Barlow Semi Condensed", sans-serif`;
     c.textAlign = 'center';
-    c.fillText('START', 52 * u, h - 22 * u);
-    ['MuchaController.kt', 'Antyrobak 2000'].forEach((label, i) => {
+    c.fillText(txt.start, 52 * u, h - 22 * u);
+    ['FlyController.kt', txt.antivirus].forEach((label, i) => {
       box(c, (108 + i * 190) * u, h - 38 * u, 180 * u, 30 * u, 4 * u, '#c5bfae');
       c.fillStyle = '#2b2a28';
       c.font = `500 ${16 * u}px "Barlow Semi Condensed", sans-serif`;
       c.textAlign = 'left';
       c.fillText(label, (120 + i * 190) * u, h - 22 * u);
     });
-    // odblask starego kineskopu
+    // glare of an old CRT
     const s = c.createLinearGradient(0, 0, w * 0.6, h);
     s.addColorStop(0, 'rgba(255,255,255,0.2)');
     s.addColorStop(0.45, 'rgba(255,255,255,0)');
@@ -316,7 +316,7 @@ const desktop = {
   },
 };
 
-// ---------- 3. Łąka z kocem piknikowym ----------
+// ---------- 3. Meadow with a picnic blanket ----------
 function flower(c, x, y, r, petals, col, mid, rot) {
   oval(c, x + r * 0.25, y + r * 0.35, r, r * 0.9, 0, 'rgba(20,50,10,0.25)');
   c.save();
@@ -332,7 +332,7 @@ function flower(c, x, y, r, petals, col, mid, rot) {
 
 const garden = {
   attractors: [{ x: 0.18, y: 0.32, r: 85 }, { x: 0.56, y: 0.72, r: 90 }, { x: 0.84, y: 0.42, r: 85 }],
-  paint(c, w, h, u) {
+  paint(c, w, h, u, txt) {
     const rnd = seeded(33);
     const g = c.createLinearGradient(0, 0, w, h);
     g.addColorStop(0, '#b5cf62');
@@ -352,7 +352,7 @@ const garden = {
       c.beginPath(); c.moveTo(x, y); c.quadraticCurveTo(x + rnd() * 5 * u, y - l * 0.6, x + (rnd() - 0.4) * 13 * u, y - l); c.stroke();
     }
 
-    // róg koca z arbuzem
+    // blanket corner with a watermelon
     c.save();
     c.translate(w * 0.84, h * 0.98);
     c.rotate(-0.16);
@@ -374,7 +374,7 @@ const garden = {
     for (const [x, y] of [[-40, 18], [-14, 38], [16, 20], [42, 26], [4, 56], [-28, 48]]) oval(c, x * u, y * u, 3.5 * u, 6 * u, 0.2, '#2a1713');
     c.restore();
 
-    // kwiaty, najgęściej tam, gdzie lubią siadać owady
+    // flowers, densest where bugs like to land
     for (const a of garden.attractors) {
       for (let i = 0; i < 9; i++) {
         const ang = rnd() * TAU;
@@ -390,13 +390,13 @@ const garden = {
     for (let i = 0; i < 34; i++) {
       flower(c, rnd() * w, rnd() * h, (8 + rnd() * 6) * u, 9, '#fffaf0', '#f0b429', rnd());
     }
-    // cienie liści znad łąki
+    // leaf shadows from above
     for (let i = 0; i < 9; i++) blob(c, rnd() * w, rnd() * h * 0.25, (60 + rnd() * 80) * u, rnd, 'rgba(30,70,20,0.13)', 0.7);
     vignette(c, w, h, '24,52,10', 0.32);
   },
 };
 
-// ---------- 4. Serwerownia ----------
+// ---------- 4. Server room ----------
 function rackLayout(w, h, u) {
   const n = w > 1000 * u ? 3 : 2;
   const gap = 26 * u;
@@ -408,7 +408,7 @@ const RACK_KINDS = ['switch', 'server', 'patch', 'server', 'olt', 'vent', 'patch
 
 const servers = {
   attractors: [{ x: 0.17, y: 0.55, r: 100 }, { x: 0.5, y: 0.35, r: 100 }, { x: 0.83, y: 0.65, r: 100 }],
-  paint(c, w, h, u) {
+  paint(c, w, h, u, txt) {
     const rnd = seeded(44);
     c.fillStyle = '#4b5560';
     c.fillRect(0, 0, w, h);
@@ -440,7 +440,7 @@ const servers = {
           for (let vx = ix + 14 * u; vx < ix + iw - 14 * u; vx += 11 * u) box(c, vx, y + 12 * u, 5 * u, unit - 24 * u, 2 * u, '#87939b');
         } else if (kind === 'server') {
           for (let i = 0; i < 4; i++) box(c, ix + (12 + i * 56) * u, y + 11 * u, 50 * u, unit - 22 * u, 2 * u, '#bfc6c4');
-          if (iw > 330 * u) c.fillText(['db-przelewy', 'spring-boot', 'kafka-02', 'backup?'][(r + k) % 4], ix + iw - 88 * u, cy);
+          if (iw > 330 * u) c.fillText(['db-payments', 'spring-boot', 'kafka-02', 'backup?'][(r + k) % 4], ix + iw - 88 * u, cy);
         } else {
           c.fillText({ switch: 'OpenWrt', patch: 'ODF 24F', olt: 'OLT GPON' }[kind], ix + 9 * u, cy);
           const sc = kind !== 'switch';
@@ -453,7 +453,7 @@ const servers = {
         }
       }
     }
-    // żółte patchcordy światłowodowe
+    // yellow fibre patch cords
     c.lineCap = 'round';
     for (let i = 0; i < 17 && ports.length > 2; i++) {
       const [ax, ay] = ports[Math.floor(rnd() * ports.length)];
@@ -477,7 +477,7 @@ const servers = {
         const x = gap + k * (rw + gap) + rw - 34 * u;
         const y = r * unit + unit / 2;
         for (let i = 0; i < 2; i++) {
-          // powolne pulsowanie diod, bez stroboskopu
+          // slow LED pulse, no strobing
           const on = 0.5 + 0.5 * Math.sin(t * (1.6 + ((r * 7 + k * 3 + i) % 5) * 0.5) + r * 2 + i);
           c.globalAlpha = 0.35 + on * 0.65;
           disc(c, x, y + (i * 12 - 6) * u, 3.4 * u, i ? '#ffab2e' : '#26c25e');
@@ -488,10 +488,10 @@ const servers = {
   },
 };
 
-// ---------- 5. Nocna ściana ----------
+// ---------- 5. Wall at night ----------
 const night = {
   attractors: [{ x: 0.24, y: 0.42, r: 95 }, { x: 0.55, y: 0.68, r: 90 }, { x: 0.8, y: 0.38, r: 90 }],
-  paint(c, w, h, u) {
+  paint(c, w, h, u, txt) {
     const rnd = seeded(55);
     c.fillStyle = '#b9a3d6';
     c.fillRect(0, 0, w, h);
@@ -512,7 +512,7 @@ const night = {
       draw();
       c.restore();
     };
-    // okno z księżycem
+    // window with the moon
     frame(w * 0.24, h * 0.42, 262 * u, 330 * u, 0, () => {
       c.fillStyle = '#22305f';
       c.fillRect(-116 * u, -150 * u, 232 * u, 300 * u);
@@ -523,7 +523,7 @@ const night = {
       c.fillRect(-6 * u, -150 * u, 12 * u, 300 * u);
       c.fillRect(-116 * u, -6 * u, 232 * u, 12 * u);
     });
-    // portret "Mucha roku"
+    // "Fly of the year" portrait
     frame(w * 0.8, h * 0.38, 210 * u, 250 * u, 0.04, () => {
       c.fillStyle = '#e8a91c';
       c.fillRect(-92 * u, -112 * u, 184 * u, 180 * u);
@@ -542,9 +542,9 @@ const night = {
       c.textAlign = 'center';
       c.textBaseline = 'middle';
       c.font = `700 ${19 * u}px "Barlow Semi Condensed", sans-serif`;
-      c.fillText('MUCHA ROKU', 0, 91 * u);
+      c.fillText(txt.portrait, 0, 91 * u);
     });
-    // komoda z lampką (zgaszoną)
+    // chest of drawers with a lamp (switched off)
     const y = h * 0.9;
     shadowed(c, u, () => { c.fillStyle = '#8a5528'; c.fillRect(w * 0.38, y, w * 0.36, h - y + 5); }, 0, -4, 20);
     c.fillStyle = '#a86a34';
@@ -562,7 +562,7 @@ const night = {
 
 export const SCENES = { kitchen, desktop, garden, servers, night };
 
-/** Mrok z plamą światła latarki przy klapce. */
+/** Darkness with a pool of torchlight around the swatter. */
 export function drawDarkness(c, x, y, w, h, u) {
   const r = 265 * u;
   const g = c.createRadialGradient(x, y, r * 0.35, x, y, r);
@@ -573,7 +573,7 @@ export function drawDarkness(c, x, y, w, h, u) {
   c.fillRect(0, 0, w, h);
 }
 
-/** Odblask szyby, gdy klapka bije od środka monitora. */
+/** Glass glare for when the swatter strikes from inside the monitor. */
 export function drawGlass(c, w, h) {
   c.fillStyle = 'rgba(255,255,255,0.09)';
   for (const [a, b] of [[0.08, 0.2], [0.23, 0.26], [0.7, 0.86]]) {

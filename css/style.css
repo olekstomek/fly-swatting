@@ -1,4 +1,4 @@
-/* Oprawa: etykiety z dawnych pudełek zapałek. Papier, czarna farba, jeden mocny kolor na rundę. */
+/* Look: vintage matchbox labels. Paper, black ink and one strong colour per round. */
 @font-face { font-family: 'Dela Gothic One'; src: url('../fonts/dela-gothic-one-latin-ext-400-normal.woff2') format('woff2'); font-display: swap; unicode-range: U+0100-02BA, U+1E00-1E9F, U+20A0-20C0; }
 @font-face { font-family: 'Dela Gothic One'; src: url('../fonts/dela-gothic-one-latin-400-normal.woff2') format('woff2'); font-display: swap; unicode-range: U+0000-00FF, U+2000-206F, U+2212, U+00D7; }
 @font-face { font-family: 'Barlow Semi Condensed'; font-weight: 500; src: url('../fonts/barlow-semi-condensed-latin-ext-500-normal.woff2') format('woff2'); font-display: swap; unicode-range: U+0100-02BA, U+1E00-1E9F, U+20A0-20C0; }
@@ -28,7 +28,7 @@ button, input { font: inherit; color: inherit; }
 #stage { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; user-select: none; }
 body[data-screen='play'] #stage { cursor: none; }
 
-/* ---------- etykieta ---------- */
+/* ---------- label ---------- */
 .label {
   background: var(--paper);
   border: 3px solid var(--ink);
@@ -54,7 +54,7 @@ body[data-screen='play'] #stage { cursor: none; }
   padding: 36px 28px;
 }
 body:not([data-screen='menu']) #menu { display: none; }
-.label-hero .label-art { height: 292px; }
+.label-hero .label-art { height: 236px; }
 .label-hero h1 {
   position: absolute; left: 18px; bottom: 4px;
   font: 400 clamp(4rem, 9vw, 6.1rem)/1 var(--display);
@@ -62,6 +62,10 @@ body:not([data-screen='menu']) #menu { display: none; }
   text-shadow: 5px 5px 0 var(--ink);
   letter-spacing: -0.02em;
 }
+.languages { position: absolute; top: 12px; left: 12px; display: flex; border: 3px solid var(--ink); }
+.languages button { width: 44px; height: 38px; border: 0; background: var(--paper); font-weight: 700; cursor: pointer; }
+.languages button:hover { background: var(--paper-deep); }
+.languages button[aria-pressed='true'] { background: var(--ink); color: var(--paper); }
 .lead { font-size: 1.1875rem; line-height: 1.35; text-wrap: pretty; }
 .label-hero form { margin-top: 16px; }
 .label-hero label[for] { font-weight: 700; }
@@ -74,6 +78,10 @@ body:not([data-screen='menu']) #menu { display: none; }
 .nick-row input[aria-invalid='true'] { border-color: var(--accent); }
 .hint { min-height: 2.8em; margin-top: 6px; font-size: 1rem; color: var(--ink-soft); }
 .hint.bad { color: #9c2010; font-weight: 700; }
+.duration { display: grid; grid-template-columns: 1fr auto; margin: 2px 0 8px; }
+.duration label, .duration output { font-weight: 700; }
+.duration output { font-variant-numeric: tabular-nums; }
+.duration input { grid-column: 1 / -1; width: 100%; height: 36px; margin: 0; accent-color: var(--accent); cursor: pointer; }
 .side { border: 0; margin: 4px 0 0; padding: 0; display: flex; }
 .side legend { font-weight: 700; padding: 0; margin-bottom: 4px; }
 .side label { flex: 1; min-width: 0; cursor: pointer; }
@@ -104,7 +112,7 @@ body:not([data-screen='menu']) #menu { display: none; }
 .keys span { white-space: nowrap; }
 kbd { font: 700 0.875rem/1 var(--text); color: var(--ink); border: 2px solid var(--ink); border-radius: 3px; padding: 2px 6px; background: #fffaf0; white-space: nowrap; }
 
-/* ---------- przyciski ---------- */
+/* ---------- buttons ---------- */
 .btn {
   min-height: 54px; padding: 0 26px; cursor: pointer;
   font: 400 1.25rem/1 var(--display);
@@ -121,7 +129,7 @@ kbd { font: 700 0.875rem/1 var(--text); color: var(--ink); border: 2px solid var
 :focus-visible { outline: 4px solid #1f6b8f; outline-offset: 3px; }
 .side input:focus-visible + span { outline: 4px solid #1f6b8f; outline-offset: 2px; }
 
-/* ---------- okna rund ---------- */
+/* ---------- round dialogs ---------- */
 dialog.label { width: min(440px, calc(100vw - 44px)); max-height: calc(100dvh - 44px); overflow: auto; margin: auto; color: var(--ink); }
 dialog.label:modal { overscroll-behavior: contain; }
 dialog::backdrop { background: rgb(29 14 8 / 0.5); overflow: hidden; overscroll-behavior: contain; }
@@ -142,7 +150,7 @@ dialog .btn + .btn { margin-top: 14px; }
   @keyframes slap-in { from { opacity: 0; scale: 1.25; rotate: -3deg; } }
 }
 
-/* ---------- pasek gry ---------- */
+/* ---------- HUD ---------- */
 #hud {
   position: fixed; inset: 0 0 auto; height: 76px; padding: 0 16px;
   display: grid; grid-template-columns: 170px minmax(120px, 1fr) auto auto auto; gap: 26px; align-items: center;
@@ -169,8 +177,11 @@ dialog .btn + .btn { margin-top: 14px; }
 .pips i { width: 27px; height: 15px; border: 3px solid var(--ink); background: transparent; }
 .pips i.on { background: var(--mustard); }
 #hudCombo.fired .pips i { background: #3d8b37; }
+#hudMiss .pips i.on, #hudMiss.fired .pips i { background: var(--ink); }
+#hudMiss.fired .pips i { background: #b3240f; }
+.hud-streaks { display: flex; gap: 20px; }
 
-/* Czas jako zapałka: dopala się od prawej do lewej. */
+/* Time is a match burning down from right to left. */
 .match { --p: 1; position: relative; height: 40px; }
 .match i { position: absolute; display: block; }
 .match-burnt { left: 0; right: 10px; top: 19px; height: 4px; background: #6e5f51; }
@@ -192,13 +203,13 @@ dialog .btn + .btn { margin-top: 14px; }
 }
 @media (max-width: 880px) {
   #menu { grid-template-columns: minmax(0, 460px); gap: 52px; align-content: start; }
-  .label-hero .label-art { height: 220px; }
+  .label-hero .label-art { height: 210px; }
 }
 @media (max-width: 620px) {
   #hud { grid-template-columns: auto minmax(40px, 1fr) auto; }
   .hud-buttons { grid-column: 3; grid-row: 1; gap: 4px; }
   .hud-buttons [data-act='side'] { display: none; }
-  .hud-combo { position: absolute; top: 82px; left: 10px; padding: 3px 7px 6px; background: var(--paper); border: 2px solid var(--ink); }
+  .hud-streaks { position: absolute; top: 82px; left: 10px; gap: 14px; padding: 3px 7px 6px; background: var(--paper); border: 2px solid var(--ink); }
   .hud-big { font-size: 1.375rem; }
   .hud-time { gap: 8px; }
   #hudTime { min-width: 1.8em; }

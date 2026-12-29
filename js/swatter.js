@@ -1,6 +1,6 @@
-// Klapka: rysowanie i animacja uderzenia.
-// side 'front'  = klapka po stronie gracza, bije w ekran (rysowana nad owadami),
-// side 'inside' = klapka w monitorze, bije od środka w szybę (lustrzana, pod owadami).
+// The swatter: drawing and strike animation.
+// side 'front'  = on the player's side, hits the screen (drawn above the bugs),
+// side 'inside' = in the monitor, hits the glass from within (mirrored, below the bugs).
 export const TILT = 0.36;
 
 export class Swatter {
@@ -10,7 +10,7 @@ export class Swatter {
 
   update(dt) { this.t = Math.min(1, this.t + dt / 0.26); }
 
-  /** 0 = uniesiona, 1 = dociśnięta do ekranu */
+  /** 0 = raised, 1 = pressed against the screen */
   get press() {
     if (this.t >= 1) return 0;
     if (this.t < 0.12) return this.t / 0.12;
@@ -30,7 +30,7 @@ export class Swatter {
     const { w, h, angle } = Swatter.head(cfg, u, side);
 
     if (!inside) {
-      // Cień zbliża się do klapki, gdy ta uderza.
+      // The shadow closes in as the swatter lands.
       const lift = 1 - p;
       c.save();
       c.globalAlpha = 0.16 + 0.16 * p;
@@ -54,7 +54,7 @@ function paint(c, w, h, u, color, flat) {
   const headPath = () => { c.beginPath(); c.roundRect(-w / 2, -h / 2, w, h, rr); };
   c.lineCap = 'round';
 
-  // drut i trzonek
+  // wire and handle
   c.strokeStyle = flat ? color : '#8d8a86';
   c.lineWidth = 7 * u;
   c.beginPath();
@@ -79,7 +79,7 @@ function paint(c, w, h, u, color, flat) {
     c.stroke();
   }
 
-  // siatka: przezroczysta, żeby było widać, w co celujesz
+  // mesh: see-through, so you can tell what you are aiming at
   c.save();
   headPath();
   c.clip();
@@ -102,7 +102,7 @@ function paint(c, w, h, u, color, flat) {
   c.stroke();
   c.restore();
 
-  // ramka
+  // frame
   c.strokeStyle = color;
   c.lineWidth = 12 * u;
   headPath();

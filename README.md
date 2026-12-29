@@ -1,59 +1,65 @@
-# KLAP! Gra w klepanie much
+# SWAT! (KLAP!) – a fly swatting game
 
-Przeglądarkowa gra zręcznościowa: muchy chodzą po monitorze, a Ty masz klapkę zamiast kursora.
-Czysty HTML, CSS i JavaScript (moduły ES), bez builda i bez zależności. Grafika powstaje na canvasie,
-dźwięki w Web Audio, więc repo nie zawiera obrazków ani plików audio.
+A browser arcade game: flies walk across your monitor and your cursor is a swatter.
+Plain HTML, CSS and JavaScript (ES modules), with no build step and no dependencies. All art is drawn on
+a canvas and all sounds are synthesised with Web Audio, so there are no image or audio files.
 
-## Uruchomienie lokalne
+The game is available in English and Polish. It follows the browser language and has an EN/PL switch in the menu.
 
-Moduły ES nie działają z `file://`, potrzebny jest dowolny serwer statyczny:
+## Running locally
+
+ES modules do not work from `file://`, so any static server will do:
 
 ```sh
 npm start        # http://localhost:8080
-npm test         # testy zasad, zapisu wyników i ruchu owadów (Node 22+)
+npm test         # rules, score storage, translations and bug movement (Node 22+)
 ```
 
-## Zasady
+## Rules
 
-| Runda | Sceneria | Co nowego |
+| Round | Scene | What is new |
 |---|---|---|
-| 1 | Kuchnia | same muchy, bez płoszenia |
-| 2 | Pulpit | klapnięcie obok muchy płoszy ją na 1,2 do 4,5 s, potem ląduje |
-| 3 | Łąka | dochodzą osy, pszczoły i biedronki (punkty ujemne) |
-| 4 | Serwerownia | szybsze muchy, które uciekają spod wiszącej klapki |
-| 5 | Noc | ciemność, widać tylko okolicę klapki |
+| 1 | Kitchen | flies only, nothing scares them |
+| 2 | Desktop | striking near a fly scares it off for 1.2 to 4.5 s, then it lands again |
+| 3 | Meadow | wasps, bees and ladybugs join in (negative points) |
+| 4 | Server room | faster flies that flee a hovering swatter |
+| 5 | Night | darkness, only the area around the swatter is lit |
 
-- Punkty za muchę: 10, 20 lub 30 zależnie od wielkości.
-- Kilka much jednym klapnięciem: suma razy liczba much, najwyżej ×5.
-- Trafiony owad chroniony: tylko kara, muchy z tego samego klapnięcia się nie liczą. Wynik może być ujemny.
-- Trzy klapnięcia pod rząd po co najmniej dwie muchy: +15 s, a owady w tej rundzie przyspieszają o 12%.
-  Pudło, pojedyncza mucha albo kara przerywa serię.
-- Lecącego owada trafia tylko środek klapki.
+- Each round lasts 30 to 120 s, set by the player in 15 s steps (60 s by default). Every length has its own ranking,
+  because longer rounds earn more points.
+- A fly is worth 10, 20 or 30 points depending on its size.
+- Several flies in one strike: the sum times the number of flies, up to ×5.
+- Hitting a protected bug: penalty only, flies from the same strike do not count. The score can go below zero.
+- Three strikes in a row with at least two flies each: +15 s, and bugs in that round speed up by 12%.
+  A miss, a single fly or a penalty breaks the streak.
+- Three strikes in a row that hit no fly: −5 s. Swatting only a protected bug counts as a miss too.
+- Only the middle of the swatter catches a flying bug.
 
-Sterowanie: lewy przycisk myszy (lub spacja) klap, `P`/`Esc` pauza, `M` strona klapki, `D` dźwięk.
+Controls: left mouse button (or space) to swat, `P`/`Esc` pause, `M` swatter side, `S` sound.
 
-## Gdzie co jest
+## Where things are
 
-- `js/config.js`: liczby do strojenia (czas, liczba owadów, wielkość klapki, punkty, szybkości)
-- `js/rules.js`: punktacja i combo
-- `js/world.js`: ruch owadów, płoszenie, trafienia
-- `js/scenes.js`, `js/bugs-art.js`, `js/swatter.js`, `js/fx.js`: rysowanie
-- `js/audio.js`: synteza dźwięków
-- `js/store.js`: ranking w `localStorage` (klucz `klap.v1`)
-- `js/main.js`: przebieg gry, sterowanie, menu
+- `js/config.js`: numbers to tune (times, bug counts, swatter size, points, speeds)
+- `js/i18n.js`: all visible text in both languages
+- `js/rules.js`: scoring, combo and miss penalty
+- `js/world.js`: bug movement, startling, hits
+- `js/scenes.js`, `js/bugs-art.js`, `js/swatter.js`, `js/fx.js`: drawing
+- `js/audio.js`: sound synthesis
+- `js/store.js`: ranking in `localStorage` (key `klap.v1`)
+- `js/main.js`: game flow, controls, menu
 
-Adres z `?debug` wystawia stan gry w konsoli jako `window.klap`.
+Adding `?debug` to the address exposes the game state in the console as `window.klap`.
 
-## Wdrożenie na GitHub Pages
+## Deploying to GitHub Pages
 
-Workflow `.github/workflows/pages.yml` uruchamia testy, a po pushu do `master` publikuje stronę.
-Wdrożenie jest pomijane, dopóki repozytorium jest prywatne. Po jego upublicznieniu:
+The workflow in `.github/workflows/pages.yml` runs the tests and publishes the site after a push to `master`.
+Deployment is skipped while the repository is private. Once it is public:
 
 1. **Settings → Pages → Build and deployment → Source: GitHub Actions**
-2. **Actions → Testy i GitHub Pages → Run workflow**
+2. **Actions → Tests and GitHub Pages → Run workflow**
 
-Gra pojawi się pod adresem <https://olekstomek.github.io/fly-swatting/>.
+The game will be at <https://olekstomek.github.io/fly-swatting/>.
 
-## Licencje fontów
+## Font licences
 
-Dela Gothic One i Barlow Semi Condensed, obie na licencji SIL OFL 1.1 (pliki w `fonts/`).
+Dela Gothic One and Barlow Semi Condensed, both under SIL OFL 1.1 (see `fonts/`).

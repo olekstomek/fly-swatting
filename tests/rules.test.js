@@ -1,25 +1,25 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { advanceCombo, scoreStrike } from '../js/rules.js';
+import { advanceCombo, advanceMisses, scoreStrike } from '../js/rules.js';
 
 const bug = (type, size) => ({ type, size });
 
-test('większa mucha daje więcej punktów', () => {
+test('a bigger fly is worth more', () => {
   const [s, m, l] = ['S', 'M', 'L'].map((z) => scoreStrike([bug('fly', z)]).points);
   assert.ok(s < m && m < l);
 });
 
-test('kilka much naraz mnoży sumę przez ich liczbę', () => {
+test('several flies at once multiply the sum by their number', () => {
   const r = scoreStrike([bug('fly', 'S'), bug('fly', 'L')]);
   assert.equal(r.points, (10 + 30) * 2);
   assert.equal(r.kind, 'multi');
 });
 
-test('mnożnik ma sufit x5', () => {
+test('the multiplier is capped at x5', () => {
   assert.equal(scoreStrike(Array(7).fill(bug('fly', 'S'))).points, 70 * 5);
 });
 
-test('owad pod ochroną daje karę i kasuje punkty za muchy', () => {
+test('a protected bug brings a penalty and voids the points for flies', () => {
   const alone = scoreStrike([bug('bee', 'M')]);
   const withFlies = scoreStrike([bug('fly', 'L'), bug('bee', 'M'), bug('fly', 'L')]);
   assert.ok(alone.points < 0);
@@ -27,11 +27,11 @@ test('owad pod ochroną daje karę i kasuje punkty za muchy', () => {
   assert.equal(withFlies.kind, 'penalty');
 });
 
-test('pudło nic nie zmienia w punktach', () => {
+test('a miss does not change the points', () => {
   assert.equal(scoreStrike([]).points, 0);
 });
 
-test('trzy multi pod rząd to +15 s i seria od nowa', () => {
+test('three multi-hits in a row give +15 s and restart the streak', () => {
   let c = advanceCombo(0, 'multi');
   c = advanceCombo(c.streak, 'multi');
   assert.deepEqual(c, { streak: 2, bonusSeconds: 0 });
@@ -39,7 +39,18 @@ test('trzy multi pod rząd to +15 s i seria od nowa', () => {
 });
 
 for (const kind of ['miss', 'single', 'penalty']) {
-  test(`${kind} przerywa serię`, () => {
+  test(`${kind} breaks the combo streak`, () => {
     assert.deepEqual(advanceCombo(2, kind), { streak: 0, bonusSeconds: 0 });
   });
 }
+
+test('three strikes in a row without a fly cost 5 s and restart the count', () => {
+  let m = advanceMisses(0, 0);
+  m = advanceMisses(m.misses, 0);
+  assert.deepEqual(m, { misses: 2, penaltySeconds: 0 });
+  assert.deepEqual(advanceMisses(m.misses, 0), { misses: 0, penaltySeconds: 5 });
+});
+
+test('hitting any fly clears the misses', () => {
+  assert.deepEqual(advanceMisses(2, 1), { misses: 0, penaltySeconds: 0 });
+});

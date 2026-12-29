@@ -1,4 +1,4 @@
-// Wszystkie dźwięki są syntezowane w Web Audio, więc gra nie ładuje żadnych plików audio.
+// Every sound is synthesised with Web Audio, so the game loads no audio files.
 const BUZZ = {
   fly: { freq: 196, type: 'sawtooth', gain: 0.055, cut: 1500 },
   wasp: { freq: 148, type: 'sawtooth', gain: 0.06, cut: 1100 },
@@ -9,7 +9,7 @@ const BUZZ = {
 export class Sound {
   constructor() { this.muted = false; this.voices = {}; }
 
-  /** Przeglądarka pozwala włączyć dźwięk dopiero po geście użytkownika. */
+  /** Browsers only allow sound after a user gesture. */
   unlock() {
     if (!this.ctx) {
       const AC = window.AudioContext ?? window.webkitAudioContext;
@@ -61,7 +61,7 @@ export class Sound {
     return { gain, pan, oscs };
   }
 
-  /** Bzyczą lecące owady: głośniej te bliżej kursora, z panoramą lewo-prawo. */
+  /** Flying bugs buzz: louder near the cursor, panned left to right. */
   buzz(bugs, pointer, width) {
     if (!this.ctx) return;
     const now = this.ctx.currentTime;
@@ -123,7 +123,7 @@ export class Sound {
   }
 
   slap(inside) {
-    const k = inside ? 0.6 : 1; // zza szyby brzmi głucho
+    const k = inside ? 0.6 : 1; // muffled when heard through the glass
     this.hiss({ dur: 0.028, gain: 1.1 * k, freq: 3400 * k, q: 0.5 });
     this.hiss({ at: 0.008, dur: 0.12, gain: 0.55, freq: 1100 * k, to: 350, q: 0.7 });
     this.tone(170 * k, { dur: 0.13, type: 'sine', gain: 0.55, to: 52 });
@@ -146,6 +146,10 @@ export class Sound {
   penalty() {
     this.tone(330, { at: 0.04, dur: 0.22, type: 'sawtooth', gain: 0.15, to: 220 });
     this.tone(233, { at: 0.24, dur: 0.38, type: 'sawtooth', gain: 0.15, to: 110 });
+  }
+
+  lostTime() {
+    [392, 311, 233].forEach((f, i) => this.tone(f, { at: 0.08 + i * 0.13, dur: 0.18, type: 'square', gain: 0.09, to: f * 0.9 }));
   }
 
   combo() {

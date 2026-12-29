@@ -1,6 +1,6 @@
-// Wszystkie "pokrętła" rozgrywki w jednym miejscu.
-// Długości podane są w jednostkach projektowych (ekran ok. 1200x800);
-// World mnoży je przez skalę dopasowaną do okna.
+// Every gameplay knob in one place.
+// Lengths are in design units (a screen of about 1200x800);
+// World multiplies them by a scale fitted to the window.
 
 export const SIZES = {
   S: { r: 17, weight: 0.4 },
@@ -8,7 +8,7 @@ export const SIZES = {
   L: { r: 31, weight: 0.22 },
 };
 
-// Punkty za owada zależnie od wielkości. Ujemne = tego nie klepiemy.
+// Points per bug by size. Negative = do not swat this one.
 export const POINTS = {
   fly: { S: 10, M: 20, L: 30 },
   ladybug: { S: -15, M: -30, L: -45 },
@@ -16,24 +16,25 @@ export const POINTS = {
   bee: { S: -25, M: -50, L: -75 },
 };
 
-export const NAMES = { fly: 'mucha', ladybug: 'biedronka', wasp: 'osa', bee: 'pszczoła' };
-
 export const MAX_MULTIPLIER = 5;
-export const COMBO_LENGTH = 3; // tyle multi-klepnięć pod rząd...
-export const COMBO_BONUS_SECONDS = 15; // ...daje tyle dodatkowych sekund
-export const ROUND_SECONDS = 60;
-export const COMBO_TEMPO = 1.12; // po każdym combo owady w tej rundzie przyspieszają
+// this many multi-hits in a row...
+export const COMBO_LENGTH = 3;
+export const COMBO_BONUS_SECONDS = 15; // ...earn this many extra seconds
+// this many strikes in a row without hitting a fly...
+export const MISS_LIMIT = 3;
+export const MISS_PENALTY_SECONDS = 5; // ...cost this many seconds
+// Round length in seconds, chosen by the player.
+export const DURATION = { min: 30, max: 120, step: 15, default: 60 };
+export const COMBO_TEMPO = 1.12; // bugs speed up after each combo in the round
 export const STRIKE_COOLDOWN = 0.2;
 
-// gather: 0..1, jak chętnie owady zbierają się przy jedzeniu i przy sobie (więcej = łatwiej o multi)
-// startle: promień płoszenia po klapnięciu, nerves: skłonność do ucieczki spod wiszącej klapki
+// gather: 0..1, how keenly bugs cluster around food and each other (higher = easier multi-hits)
+// startle: scare radius of a strike, nerves: how readily flies flee a hovering swatter
 export const ROUNDS = [
   {
     id: 1,
-    name: 'Kuchnia',
     scene: 'kitchen',
     color: '#c8321d',
-    rules: ['Klep muchy, ile zdążysz.', 'Kilka much jednym klapnięciem to mnożnik punktów.'],
     cast: ['fly'],
     count: { fly: 9 },
     swatter: { w: 158, h: 182, color: '#1f6b8f' },
@@ -42,10 +43,8 @@ export const ROUNDS = [
   },
   {
     id: 2,
-    name: 'Pulpit',
     scene: 'desktop',
     color: '#19696b',
-    rules: ['Muchy są płochliwe.', 'Klapnięcie obok nich i odlatują. Po chwili wracają.'],
     cast: ['fly', 'fly'],
     count: { fly: 13 },
     swatter: { w: 150, h: 172, color: '#d2451e' },
@@ -54,10 +53,8 @@ export const ROUNDS = [
   },
   {
     id: 3,
-    name: 'Łąka',
     scene: 'garden',
     color: '#3d6b26',
-    rules: ['Osy, pszczoły i biedronki są pod ochroną.', 'Trafisz którąś: punkty ujemne, nawet jeśli obok padła mucha.'],
     cast: ['wasp', 'bee', 'ladybug'],
     count: { fly: 12, wasp: 2, bee: 1, ladybug: 2 },
     swatter: { w: 144, h: 166, color: '#c8321d' },
@@ -66,10 +63,8 @@ export const ROUNDS = [
   },
   {
     id: 4,
-    name: 'Serwerownia',
     scene: 'servers',
     color: '#8a5a00',
-    rules: ['Muchy są szybsze i mają refleks.', 'Nie czaj się z klapką nad jednym miejscem, bo uciekną.'],
     cast: ['fly', 'wasp', 'ladybug'],
     count: { fly: 13, wasp: 3, bee: 1, ladybug: 2 },
     swatter: { w: 138, h: 158, color: '#7a2f86' },
@@ -78,10 +73,8 @@ export const ROUNDS = [
   },
   {
     id: 5,
-    name: 'Noc',
     scene: 'night',
     color: '#3a3277',
-    rules: ['Ktoś zgasił światło. Świeci tylko Twoja latarka.', 'W ciemności muchy zdradza błysk oczu.'],
     cast: ['fly', 'bee', 'fly'],
     count: { fly: 14, wasp: 2, bee: 2, ladybug: 2 },
     swatter: { w: 148, h: 168, color: '#d99a12' },
@@ -90,5 +83,5 @@ export const ROUNDS = [
   },
 ];
 
-// Spokojne muchy w tle menu.
+// Calm flies behind the menu.
 export const MENU_ROUND = { ...ROUNDS[0], count: { fly: 9 } };

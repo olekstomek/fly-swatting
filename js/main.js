@@ -1,11 +1,12 @@
 import {
-  COMBO_LENGTH, COMBO_TEMPO, MENU_ROUND, NAMES, POINTS, ROUNDS, ROUND_SECONDS, STRIKE_COOLDOWN,
+  COMBO_TEMPO, DURATION, MENU_ROUND, POINTS, ROUNDS, STRIKE_COOLDOWN,
 } from './config.js';
-import { advanceCombo, scoreStrike } from './rules.js';
+import { MESSAGES, detectLanguage } from './i18n.js';
+import { advanceCombo, advanceMisses, scoreStrike } from './rules.js';
 import { World, unitFor } from './world.js';
 import { drawBug, drawBugAt, drawBugShadow, drawEyeGlint } from './bugs-art.js';
 import { Swatter } from './swatter.js';
-import { Effects, WORDS } from './fx.js';
+import { Effects } from './fx.js';
 import { SCENES, drawDarkness, drawGlass } from './scenes.js';
 import { Sound } from './audio.js';
 import { createStore, normalizeNick } from './store.js';
@@ -14,12 +15,6 @@ const $ = (id) => document.getElementById(id);
 const pick = (l) => l[Math.floor(Math.random() * l.length)];
 const fmt = (n) => String(n).replace('-', '\u2212');
 const signed = (n) => (n > 0 ? `+${n}` : fmt(n));
-/** plural(2, 'mucha', 'muchy', 'much') -> 'muchy' */
-const plural = (n, one, few, many) => {
-  const d = n % 10;
-  const h = n % 100;
-  return n === 1 ? one : d >= 2 && d <= 4 && (h < 12 || h > 14) ? few : many;
-};
 
 const FONT = '"Dela Gothic One", "Arial Black", sans-serif';
 const HUD_HEIGHT = 76;
@@ -36,13 +31,19 @@ motion.addEventListener('change', syncMotion);
 syncMotion();
 
 function safeStorage() {
-  try { return window.localStorage; } catch { return { getItem: () => null, setItem: () => { throw new Error('brak localStorage'); } }; }
+  try { return window.localStorage; } catch { return { getItem: () => null, setItem: () => { throw new Error('localStorage unavailable'); } }; }
 }
 
-// ---------- stan ----------
+// ---------- state ----------
 const view = { w: 0, h: 0, u: 1, dpr: 1 };
 const pointer = { x: 0, y: 0, over: false };
-const settings = { side: 'front', muted: false, ...store.settings() };
+const settings = {
+  side: 'front', muted: false, seconds: DURATION.default, language: detectLanguage(navigator.languages),
+  ...store.settings(),
+};
+/** The dictionary of the current language. */
+const t = () => MESSAGES[settings.language] ?? MESSAGES.en;
+const roundText = (r) => t().rounds[r.scene];
 
 /** screen: menu | intro | count | play | ending | paused | summary | final */
 let screen = 'menu';
@@ -62,7 +63,7 @@ function setScreen(next) {
   $('hud').hidden = next === 'menu';
 }
 
-// ---------- rozmiar i tło ----------
+// ---------- size and background ----------
 function resize() {
   const old = { ...view };
   view.w = Math.max(320, window.innerWidth);
@@ -88,7 +89,7 @@ function paintBackground() {
   background.height = canvas.height;
   const c = background.getContext('2d', { alpha: false });
   c.scale(view.dpr, view.dpr);
-  SCENES[round.scene].paint(c, view.w, view.h, view.u);
+  SCENES[round.scene].paint(c, view.w, view.h, view.u, t().scene);
 }
 
 function loadRound(next) {
@@ -99,21 +100,22 @@ function loadRound(next) {
   document.documentElement.style.setProperty('--accent', round.color);
 }
 
-// ---------- przebieg gry ----------
+// ---------- game flow ----------
 function startGame(nick) {
-  game = { nick, index: 0, score: 0, results: [], saved: false };
+  game = { nick, index: 0, score: 0, results: [], saved: false, seconds: settings.seconds };
   prepareRound();
 }
 
 function prepareRound() {
   loadRound(ROUNDS[game.index]);
-  game.time = game.maxTime = ROUND_SECONDS;
+  game.time = game.maxTime = game.seconds;
   game.streak = 0;
-  game.stats = { points: 0, strikes: 0, hits: 0, flies: 0, best: 0, combos: 0, penalties: 0 };
+  game.misses = 0;
+  game.stats = { points: 0, strikes: 0, hits: 0, flies: 0, best: 0, combos: 0, timePenalties: 0, penalties: 0 };
   refreshHud(true);
   $('introNo').textContent = round.id;
-  $('introTitle').textContent = round.name;
-  $('introRules').replaceChildren(...round.rules.map((r) => el('li', r)));
+  $('introTitle').textContent = roundText(round).name;
+  $('introRules').replaceChildren(...roundText(round).rules.map((r) => el('li', r)));
   setScreen('intro');
   $('intro').showModal();
   drawCast($('introArt'), round.cast);
@@ -134,7 +136,7 @@ function tickCountdown(dt) {
   if (now <= 0) {
     setScreen('play');
     sound.count(true);
-    fx.word('KLEP!', view.w / 2, view.h / 2, { size: 150, life: 0.8, rise: 0, color: '#ffd45c' });
+    fx.word(t().startWord, view.w / 2, view.h / 2, { size: 150, life: 0.8, rise: 0, color: '#ffd45c' });
   } else {
     sound.count(false);
     fx.word(String(now), view.w / 2, view.h / 2, { size: 190, life: 0.9, rise: 0, tilt: 0 });
@@ -150,25 +152,28 @@ function tickTime(dt) {
   setScreen('ending');
   endTimer = 1.5;
   sound.gong();
-  fx.word('KONIEC CZASU', view.w / 2, view.h / 2, { size: 92, life: 1.6, rise: 0, tilt: -0.05, color: '#ffd45c' });
+  fx.texts = [];
+  fx.word(t().timeUp, view.w / 2, view.h / 2, { size: 92, life: 1.6, rise: 0, tilt: -0.05, color: '#ffd45c' });
 }
 
 function endRound() {
   fx.texts = [];
   const s = game.stats;
-  game.results.push({ name: round.name, points: s.points });
+  const m = t();
+  game.results.push({ scene: round.scene, points: s.points });
   const last = game.index === ROUNDS.length - 1;
-  $('summaryTitle').textContent = `${round.name}: koniec rundy`;
+  $('summaryTitle').textContent = m.roundOver(roundText(round).name);
   $('summaryPoints').textContent = signed(s.points);
   fillStats($('summaryStats'), [
-    ['Klepnięte muchy', s.flies],
-    ['Celność', s.strikes ? `${Math.round((s.hits / s.strikes) * 100)}%` : 'brak klapnięć'],
-    ['Najwięcej much naraz', s.best],
-    ['Combo +15 s', s.combos],
-    ...(Object.keys(round.count).length > 1 ? [['Trafione owady chronione', s.penalties]] : []),
-    ['Razem punktów', fmt(game.score)],
+    [m.statFlies, s.flies],
+    [m.statAccuracy, s.strikes ? `${Math.round((s.hits / s.strikes) * 100)}%` : m.statNone],
+    [m.statBest, s.best],
+    [m.statCombos, s.combos],
+    [m.statLost, s.timePenalties],
+    ...(Object.keys(round.count).length > 1 ? [[m.statProtected, s.penalties]] : []),
+    [m.statTotal, fmt(game.score)],
   ]);
-  $('summaryNext').textContent = last ? 'Zobacz wynik' : `Dalej: ${ROUNDS[game.index + 1].name}`;
+  $('summaryNext').textContent = last ? m.seeResult : m.next(roundText(ROUNDS[game.index + 1]).name);
   setScreen('summary');
   $('summary').showModal();
 }
@@ -176,29 +181,31 @@ function endRound() {
 function saveGame() {
   if (!game || game.saved) return null;
   game.saved = true;
-  return store.saveResult(game.nick, game.score, game.index + 1);
+  return store.saveResult(game.nick, game.score, game.index + 1, game.seconds);
 }
 
 function finishGame() {
   const res = saveGame();
-  $('finalTitle').textContent = finalTitle(game.score);
-  $('finalPoints').textContent = `${fmt(game.score)} pkt`;
+  const m = t();
+  $('finalTitle').textContent = m.verdicts[verdict(game.score, game.seconds)];
+  $('finalPoints').textContent = `${fmt(game.score)} ${m.points}`;
   $('finalNote').textContent = !res.saved
-    ? 'Przeglądarka nie pozwoliła zapisać wyniku (tryb prywatny lub brak miejsca).'
+    ? m.notSaved
     : res.record
-      ? `${game.nick}, to Twój nowy rekord. Miejsce ${res.rank} w rankingu.`
-      : `${game.nick}, Twój rekord to nadal ${fmt(store.find(game.nick).best)} pkt.`;
-  fillStats($('finalRounds'), game.results.map((r) => [r.name, signed(r.points)]));
+      ? m.newRecord(game.nick, res.rank)
+      : m.oldRecord(game.nick, fmt(store.find(game.nick).bests[game.seconds].score));
+  fillStats($('finalRounds'), game.results.map((r) => [m.rounds[r.scene].name, signed(r.points)]));
   setScreen('final');
   $('final').showModal();
   if (res.record && game.score > 0) { fx.confetti(view.w, view.u); sound.combo(); }
 }
 
-const finalTitle = (score) => (score < 0 ? 'Pszczoły składają skargę'
-  : score < 1500 ? 'Muchy dziękują za masaż'
-    : score < 6000 ? 'Solidna klapka'
-      : score < 12000 ? 'Postrach parapetu'
-        : 'Arcymistrz klapki');
+/** Index of the closing line; thresholds are set for 60 s rounds. */
+function verdict(score, seconds) {
+  if (score < 0) return 0;
+  const perMinute = (score * 60) / seconds;
+  return 1 + [1500, 6000, 12000].filter((limit) => perMinute >= limit).length;
+}
 
 function pauseGame() {
   if (!['play', 'count'].includes(screen)) return;
@@ -215,7 +222,7 @@ function toMenu() {
   updateNickHint();
 }
 
-// Esc zamyka okno bez wyboru (returnValue ''): wtedy działa opcja domyślna.
+// Esc closes a dialog without a choice (returnValue ''): the default action applies.
 function onDialog(id, handler) {
   $(id).addEventListener('close', () => {
     const v = $(id).returnValue;
@@ -226,7 +233,7 @@ function onDialog(id, handler) {
 onDialog('intro', beginCountdown);
 onDialog('pause', (v) => {
   if (v === 'quit') {
-    game.results.push({ name: round.name, points: game.stats.points });
+    game.results.push({ scene: round.scene, points: game.stats.points });
     finishGame();
   } else setScreen(game.resumeTo);
 });
@@ -237,7 +244,7 @@ onDialog('summary', () => {
 });
 onDialog('final', (v) => (v === 'again' ? startGame(game.nick) : toMenu()));
 
-// ---------- uderzenie ----------
+// ---------- strike ----------
 function strike() {
   if (screen !== 'play' || cooldown > 0) return;
   cooldown = STRIKE_COOLDOWN;
@@ -248,16 +255,19 @@ function strike() {
   const { hits, startled } = world.strike(x, y, Swatter.head(round.swatter, u, settings.side));
   const res = scoreStrike(hits);
   const combo = advanceCombo(game.streak, res.kind);
+  const missed = advanceMisses(game.misses, res.flies);
   const s = game.stats;
+  const m = t();
 
   s.strikes++;
-  if (hits.length) s.hits++;
+  if (res.flies) s.hits++;
   s.flies += res.flies;
   s.best = Math.max(s.best, res.flies);
   s.penalties += res.guarded;
   s.points += res.points;
   game.score += res.points;
   game.streak = combo.streak;
+  game.misses = missed.misses;
 
   sound.slap(inside);
   fx.impact(x, y, u, res.kind);
@@ -269,16 +279,16 @@ function strike() {
   const top = y - round.swatter.h * u * 0.62;
   if (res.kind === 'miss') {
     sound.whoosh();
-    fx.word(pick(WORDS.miss), x, top, { size: 26, color: '#fff3d6', life: 0.5 });
+    fx.word(pick(m.words.miss), x, top, { size: 26, color: '#fff3d6', life: 0.5 });
   } else if (res.kind === 'penalty') {
     sound.penalty();
-    fx.word(pick(WORDS.penalty), x, top, { size: 58, color: '#ff8266' });
+    fx.word(pick(m.words.penalty), x, top, { size: 58, color: '#ff8266' });
     fx.word(fmt(res.points), x, y, { size: 46, color: '#ff8266', life: 1.1, tilt: 0, delay: 0.1 });
   } else {
     sound.squish(res.flies);
     sound.points(res.multiplier);
     const multi = res.kind === 'multi';
-    fx.word(pick(WORDS[res.kind]), x, top, { size: multi ? 74 : 46, color: multi ? '#ffd45c' : '#fff8e8', life: multi ? 0.95 : 0.7 });
+    fx.word(pick(m.words[res.kind]), x, top, { size: multi ? 74 : 46, color: multi ? '#ffd45c' : '#fff8e8', life: multi ? 0.95 : 0.7 });
     fx.word(`+${res.points}`, x, y, { size: multi ? 52 : 36, color: '#d6f08a', life: 1, tilt: 0, delay: 0.08 });
     if (multi) fx.word(`×${res.multiplier}`, x + 110 * u, y - 20 * u, { size: 50, color: '#ff9a5c', life: 0.95, delay: 0.14 });
   }
@@ -291,46 +301,63 @@ function strike() {
     world.tempo *= COMBO_TEMPO;
     sound.combo();
     fx.confetti(view.w, u);
-    fx.word('COMBO!', view.w / 2, view.h * 0.32, { size: 130, color: '#ffd45c', life: 1.5, rise: 20, tilt: -0.06, delay: 0.15 });
-    fx.word(`+${combo.bonusSeconds} sekund`, view.w / 2, view.h * 0.32 + 105 * u, { size: 56, color: '#d6f08a', life: 1.5, rise: 20, tilt: -0.06, delay: 0.25 });
-    $('announcer').textContent = `Combo, plus ${combo.bonusSeconds} sekund`;
-    $('hudCombo').classList.add('fired');
-    setTimeout(() => $('hudCombo').classList.remove('fired'), 900);
+    fx.word(m.combo, view.w / 2, view.h * 0.32, { size: 130, color: '#ffd45c', life: 1.5, rise: 20, tilt: -0.06, delay: 0.15 });
+    fx.word(m.bonusTime(combo.bonusSeconds), view.w / 2, view.h * 0.32 + 105 * u, { size: 56, color: '#d6f08a', life: 1.5, rise: 20, tilt: -0.06, delay: 0.25 });
+    $('announcer').textContent = m.comboSaid(combo.bonusSeconds);
+    flash($('hudCombo'));
+  }
+  if (missed.penaltySeconds) {
+    s.timePenalties++;
+    game.time = Math.max(0, game.time - missed.penaltySeconds);
+    sound.lostTime();
+    fx.word(m.lostTime(missed.penaltySeconds), view.w / 2, view.h * 0.32, { size: 84, color: '#ff8266', life: 1.3, rise: -20, tilt: 0.04, delay: 0.12 });
+    $('announcer').textContent = m.lostSaid(missed.penaltySeconds);
+    flash($('hudMiss'));
   }
   refreshHud();
   if (res.points) {
     const out = $('hudScore');
     out.classList.remove('bump');
-    void out.offsetWidth; // restart animacji
+    void out.offsetWidth; // restart the animation
     out.classList.add('bump');
   }
 }
 
-// ---------- pasek gry ----------
+function flash(node) {
+  node.classList.add('fired');
+  setTimeout(() => node.classList.remove('fired'), 900);
+}
+
+// ---------- HUD ----------
+function showStreak(node, count, label) {
+  node.querySelectorAll('.pips i').forEach((p, i) => p.classList.toggle('on', i < count));
+  node.setAttribute('aria-label', label);
+}
+
 let shownTime = null;
 function refreshHud(full = false) {
   $('hudScore').textContent = fmt(game.score);
   $('hudScore').classList.toggle('neg', game.score < 0);
-  $('hudCombo').querySelectorAll('.pips i').forEach((p, i) => p.classList.toggle('on', i < game.streak));
-  $('hudCombo').setAttribute('aria-label', `Seria ${game.streak} z ${COMBO_LENGTH}`);
+  showStreak($('hudCombo'), game.streak, t().comboLabel(game.streak));
+  showStreak($('hudMiss'), game.misses, t().missLabel(game.misses));
   if (full) {
     $('hudNick').textContent = game.nick;
-    $('hudRoundNo').textContent = `Runda ${round.id} z ${ROUNDS.length}`;
-    $('hudRoundName').textContent = round.name;
+    $('hudRoundNo').textContent = t().roundOf(round.id, ROUNDS.length);
+    $('hudRoundName').textContent = roundText(round).name;
   }
   refreshTime();
 }
 
 function refreshTime() {
   $('match').style.setProperty('--p', (game.time / game.maxTime).toFixed(4));
-  const t = Math.ceil(game.time);
-  if (t === shownTime) return;
-  shownTime = t;
-  $('hudTime').textContent = t;
-  $('hudTime').parentElement.classList.toggle('low', t <= 10);
+  const left = Math.ceil(game.time);
+  if (left === shownTime) return;
+  shownTime = left;
+  $('hudTime').textContent = left;
+  $('hudTime').parentElement.classList.toggle('low', left <= 10);
 }
 
-// ---------- rysowanie ----------
+// ---------- rendering ----------
 function render() {
   const { w, h, u, dpr } = view;
   const active = ['count', 'play', 'ending'].includes(screen);
@@ -345,7 +372,7 @@ function render() {
     ctx.drawImage(background, 0, 0, w, h);
   }
   SCENES[round.scene].animate?.(ctx, w, h, u, fx.reduced ? 0 : sceneTime);
-  // Od środka monitora klapka jest za owadami, a trupki przyklejają się do szyby przed nią.
+  // From inside the monitor the swatter sits behind the bugs, and dead ones stick to the glass in front of it.
   if (showSwatter && inside) swatter.draw(ctx, pointer.x, pointer.y, round.swatter, u, 'inside');
   fx.drawBelow(ctx);
 
@@ -407,13 +434,14 @@ function fillStats(dl, rows) {
 }
 
 function renderBoard() {
-  const top = store.ranking().slice(0, 8);
+  $('boardTitle').textContent = t().board(settings.seconds);
+  const top = store.ranking(settings.seconds).slice(0, 8);
   const mine = store.lastNick();
   $('board').replaceChildren(...(top.length ? top.map((p, i) => {
     const li = el('li', undefined, p.nick === mine ? 'me' : '');
-    li.append(el('span', `${i + 1}.`), el('span', p.nick, 'who'), el('b', fmt(p.best)));
+    li.append(el('span', `${i + 1}.`), el('span', p.nick, 'who'), el('b', fmt(p.score)));
     return li;
-  }) : [el('li', 'Jeszcze nikt nie grał. Pierwsze miejsce czeka.', 'empty')]));
+  }) : [el('li', t().boardEmpty, 'empty')]));
 }
 
 function sketchCanvas(cv, w, h) {
@@ -434,13 +462,13 @@ function renderPrices() {
     const cv = el('canvas');
     cv.setAttribute('aria-hidden', 'true');
     drawBugAt(sketchCanvas(cv, 40, 34), model(type, 'M'), 21, 17, 12, 0);
-    th.append(cv, NAMES[type]);
+    th.append(cv, t().bugs[type]);
     tr.append(th, ...['S', 'M', 'L'].map((s) => el('td', signed(pts[s]))));
     return tr;
   }));
 }
 
-/** Promienie w tle etykiety. */
+/** Sunrays behind the label art. */
 function sunburst(c, w, h, cx, cy) {
   c.fillStyle = 'rgba(255,240,205,0.16)';
   const R = Math.hypot(w, h);
@@ -466,7 +494,7 @@ function drawHero() {
   c.lineWidth = 3;
   c.stroke();
   drawBugAt(c, model('fly', 'S'), cx + 4, cy + 4, h * 0.255, -0.62);
-  drawBugAt(c, model('fly', 'M', { z: 1, wing: 1 }), w * 0.13, h * 0.24, h * 0.07, 0.5);
+  drawBugAt(c, model('fly', 'M', { z: 1, wing: 1 }), w * 0.15, h * 0.4, h * 0.075, 0.5);
   drawBugAt(c, model('fly', 'L', { z: 1, wing: 2 }), w * 0.92, h * 0.86, h * 0.075, -2.4);
 }
 
@@ -490,9 +518,10 @@ function updateNickHint() {
   const hint = $('nickHint');
   $('nick').removeAttribute('aria-invalid');
   hint.classList.remove('bad');
+  const best = known?.bests[settings.seconds]?.score;
   hint.textContent = known
-    ? `Ten nick już gra, rekord: ${fmt(known.best)} pkt (${known.games} ${plural(known.games, 'gra', 'gry', 'gier')}). Jeśli to nie Ty, wybierz inny.`
-    : 'Pod tym nickiem zapiszemy Twój rekord.';
+    ? t().nickKnown(known.games, best === undefined ? null : fmt(best), settings.seconds)
+    : t().nickHint;
 }
 
 $('nick').addEventListener('input', updateNickHint);
@@ -500,7 +529,7 @@ $('startForm').addEventListener('submit', (e) => {
   e.preventDefault();
   const nick = normalizeNick($('nick').value);
   if (!nick) {
-    $('nickHint').textContent = 'Wpisz nick, żeby zacząć.';
+    $('nickHint').textContent = t().nickMissing;
     $('nickHint').classList.add('bad');
     $('nick').setAttribute('aria-invalid', 'true');
     $('nick').focus();
@@ -525,7 +554,42 @@ function setMuted(muted) {
   document.querySelector('[data-act="mute"]').setAttribute('aria-pressed', String(muted));
 }
 
-// ---------- sterowanie ----------
+function setSeconds(value) {
+  const { min, max, step } = DURATION;
+  const wanted = Number(value) || DURATION.default;
+  settings.seconds = Math.min(max, Math.max(min, Math.round(wanted / step) * step));
+  store.saveSettings({ seconds: settings.seconds });
+  $('duration').value = settings.seconds;
+  $('durationValue').textContent = t().seconds(settings.seconds);
+  $('duration').setAttribute('aria-valuetext', t().seconds(settings.seconds));
+  $('lead').textContent = t().lead(settings.seconds);
+  renderBoard();
+  updateNickHint();
+}
+$('duration').addEventListener('input', () => setSeconds($('duration').value));
+
+/** Fills every piece of static text; the rest is read from t() when it is shown. */
+function setLanguage(language) {
+  settings.language = MESSAGES[language] ? language : 'en';
+  const m = t();
+  document.documentElement.lang = settings.language;
+  document.title = m.docTitle;
+  document.querySelector('meta[name="description"]').content = m.docDescription;
+  for (const n of document.querySelectorAll('[data-i18n]')) n.textContent = m[n.dataset.i18n];
+  for (const n of document.querySelectorAll('[data-i18n-label]')) n.setAttribute('aria-label', m[n.dataset.i18nLabel]);
+  for (const b of document.querySelectorAll('[data-language]')) {
+    b.setAttribute('aria-pressed', String(b.dataset.language === settings.language));
+  }
+  renderPrices();
+  setSeconds(settings.seconds);
+  paintBackground();
+}
+document.querySelectorAll('[data-language]').forEach((b) => b.addEventListener('click', () => {
+  setLanguage(b.dataset.language);
+  store.saveSettings({ language: settings.language });
+}));
+
+// ---------- controls ----------
 window.addEventListener('pointermove', (e) => {
   pointer.x = e.clientX;
   pointer.y = e.clientY;
@@ -550,7 +614,7 @@ window.addEventListener('keydown', (e) => {
   if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.target.matches?.('input[name="nick"]')) return;
   const playing = ['play', 'count'].includes(screen);
   if (e.code === 'KeyM' && playing) swapSide();
-  else if (e.code === 'KeyD') setMuted(!settings.muted);
+  else if (e.code === 'KeyS' || e.code === 'KeyD') setMuted(!settings.muted);
   else if (playing && (e.code === 'Escape' || e.code === 'KeyP')) { e.preventDefault(); pauseGame(); }
   else if (playing && e.code === 'Space' && !e.target.closest?.('button')) { e.preventDefault(); strike(); }
 });
@@ -568,21 +632,20 @@ function loadInitial() {
   $('nick').value = store.lastNick();
   setSide(settings.side === 'inside' ? 'inside' : 'front');
   setMuted(Boolean(settings.muted));
-  renderBoard();
-  renderPrices();
-  updateNickHint();
+  setLanguage(settings.language);
   drawHero();
   setScreen('menu');
   requestAnimationFrame(frame);
 }
-// Canvas nie czeka na fonty sam z siebie, więc po ich wczytaniu malujemy tło jeszcze raz.
+// Canvas does not wait for fonts, so repaint the background once they are in.
+// The samples include Polish letters to pull in the latin-ext files too.
 Promise.all([
-  document.fonts.load(`40px ${FONT}`, 'KLAPŁĄ0'),
-  document.fonts.load('700 16px "Barlow Semi Condensed"', 'DŻEM'),
+  document.fonts.load(`40px ${FONT}`, 'SWATŁĄ0'),
+  document.fonts.load('700 16px "Barlow Semi Condensed"', 'DŻEMA'),
   document.fonts.load('500 16px "Barlow Semi Condensed"', 'ąłA'),
 ]).then(paintBackground).catch(() => {});
 
-// Podgląd stanu gry w konsoli i dla testów w przeglądarce, tylko z ?debug w adresie.
+// Game state for the console and browser tests, only with ?debug in the address.
 if (new URLSearchParams(location.search).has('debug')) {
   window.klap = {
     view, pointer, fx, store, sound,

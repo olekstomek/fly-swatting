@@ -16,14 +16,14 @@ const make = (i, seed = 1) => new World(ROUNDS[i], bounds, { attractors, rng: se
 const head = (w, i) => ({ w: ROUNDS[i].swatter.w * w.u, h: ROUNDS[i].swatter.h * w.u, angle: -0.35 });
 const run = (w, seconds, dt = 1 / 60) => { for (let t = 0; t < seconds; t += dt) w.update(dt); };
 
-test('w rundach 1 i 2 są wyłącznie muchy, od 3 także owady pod ochroną', () => {
+test('rounds 1 and 2 have flies only, protected bugs join from round 3', () => {
   ROUNDS.forEach((r, i) => {
     const guarded = make(i).bugs.filter((b) => isProtected(b.type));
-    assert.equal(guarded.length > 0, i >= 2, r.name);
+    assert.equal(guarded.length > 0, i >= 2, r.scene);
   });
 });
 
-test('owady żyją w granicach ekranu, chodzą i latają, a pozycje są liczbami', () => {
+test('bugs walk and fly, stay on screen and keep finite positions', () => {
   ROUNDS.forEach((_, i) => {
     const w = make(i, 7);
     const seen = new Set();
@@ -41,7 +41,7 @@ test('owady żyją w granicach ekranu, chodzą i latają, a pozycje są liczbami
   });
 });
 
-test('trafiony owad znika ze świata, więc nie policzy się drugi raz, a potem wlatuje nowy', () => {
+test('a hit bug leaves the world, so it cannot score twice, and a new one flies in', () => {
   const w = make(0);
   run(w, 3);
   const total = w.bugs.length;
@@ -53,7 +53,7 @@ test('trafiony owad znika ze świata, więc nie policzy się drugi raz, a potem 
   assert.equal(w.bugs.length, total);
 });
 
-test('runda 1 nie płoszy, runda 2 płoszy sąsiadki, a te wracają na ekran', () => {
+test('round 1 does not startle, round 2 startles nearby flies and they come back', () => {
   const calm = make(0);
   run(calm, 3);
   assert.equal(calm.strike(700, 400, head(calm, 0)).startled, 0);
@@ -70,14 +70,14 @@ test('runda 1 nie płoszy, runda 2 płoszy sąsiadki, a te wracają na ekran', (
   assert.ok(landed);
 });
 
-test('lecącego owada łapie tylko środek klapki', () => {
+test('only the middle of the swatter catches a flying bug', () => {
   const h = { w: 100, h: 100, angle: 0 };
   assert.ok(isUnderSwatter({ x: 45, y: 0, z: 0, r: 10 }, 0, 0, h));
   assert.ok(!isUnderSwatter({ x: 45, y: 0, z: 1, r: 10 }, 0, 0, h));
   assert.ok(isUnderSwatter({ x: 20, y: 0, z: 1, r: 10 }, 0, 0, h));
 });
 
-test('w każdej rundzie regularnie zdarzają się dwie muchy pod jedną klapką', () => {
+test('every round regularly offers two flies under one swatter', () => {
   ROUNDS.forEach((r, i) => {
     let samples = 0;
     let withPair = 0;
@@ -94,7 +94,7 @@ test('w każdej rundzie regularnie zdarzają się dwie muchy pod jedną klapką'
       }
     }
     const share = withPair / samples;
-    console.log(`# ${r.name}: para much dostępna przez ${Math.round(share * 100)}% czasu`);
-    assert.ok(share > 0.35, `${r.name}: ${share}`);
+    console.log(`# ${r.scene}: a pair of flies is available ${Math.round(share * 100)}% of the time`);
+    assert.ok(share > 0.35, `${r.scene}: ${share}`);
   });
 });

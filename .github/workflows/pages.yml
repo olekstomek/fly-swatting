@@ -1,4 +1,4 @@
-name: Testy i GitHub Pages
+name: Tests and GitHub Pages
 
 on:
   push:
@@ -19,7 +19,7 @@ jobs:
           node-version: 22
       - run: npm test
 
-  # Dopóki repozytorium jest prywatne, wdrożenie jest pomijane.
+  # Deployment is skipped while the repository is private.
   deploy:
     needs: test
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master' && !github.event.repository.private
@@ -36,7 +36,7 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v7
-      - name: Zbierz pliki strony
+      - name: Collect the site files
         run: mkdir _site && cp -r index.html favicon.svg css js fonts _site/
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5

@@ -1,5 +1,5 @@
-// Symulacja owadów: chodzenie, latanie, lądowanie, płoszenie i trafienia.
-// Nie dotyka DOM, więc da się ją uruchomić w Node (tests/world.test.js).
+// Bug simulation: walking, flying, landing, startling and hits.
+// It never touches the DOM, so it runs in Node too (tests/world.test.js).
 import { SIZES } from './config.js';
 import { isProtected } from './rules.js';
 
@@ -7,7 +7,7 @@ const TAU = Math.PI * 2;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const angleDiff = (a, b) => ((((a - b) % TAU) + TAU * 1.5) % TAU) - Math.PI;
 
-// Charakter ruchu gatunku.
+// How each species moves.
 const MOVES = {
   fly: { walk: 1, air: 1, turn: 7, jitter: 5.5, idle: [0.25, 1.3], airTime: [0.8, 2.6] },
   wasp: { walk: 0.8, air: 1.05, turn: 9, jitter: 9, idle: [0.2, 0.8], airTime: [1.5, 4] },
@@ -15,14 +15,14 @@ const MOVES = {
   ladybug: { walk: 0.5, air: 0.6, turn: 3, jitter: 1.5, idle: [0.5, 2], airTime: [1, 2] },
 };
 
-const FLYING_CORE = 0.6; // lecącego owada łapie tylko środek klapki
+const FLYING_CORE = 0.6; // only the middle of the swatter catches a flying bug
 
 export class World {
   constructor(round, bounds, { attractors = [], rng = Math.random } = {}) {
     this.round = round;
     this.rng = rng;
     this.bugs = [];
-    this.pending = []; // owady czekające na wlot
+    this.pending = []; // bugs waiting to fly in
     this.nextId = 1;
     this.hoverTime = 0;
     this.tempo = 1;
@@ -32,7 +32,7 @@ export class World {
     }
   }
 
-  /** bounds: { w, h, top } w pikselach; attractors: punkty 0..1, które owady lubią. */
+  /** bounds: { w, h, top } in pixels; attractors: 0..1 points that bugs like. */
   setBounds(bounds, attractors = this.attractorsNorm) {
     const old = this.bounds;
     this.bounds = bounds;
@@ -89,7 +89,7 @@ export class World {
     return bug;
   }
 
-  /** Punkt, do którego owad ma ochotę iść lub lecieć. Muchy ciągną do jedzenia i do siebie. */
+  /** Where a bug feels like going next. Flies are drawn to food and to each other. */
   pickTarget(bug) {
     const { w, h, top } = this.bounds;
     const m = bug.r * 2;
@@ -121,7 +121,7 @@ export class World {
     bug.target = null;
   }
 
-  /** Muchy blisko klapnięcia odlatują na losowy czas. */
+  /** Flies close to a strike take off for a random time. */
   startle(x, y) {
     const reach = this.round.startle * this.u;
     if (!reach) return 0;
@@ -136,7 +136,7 @@ export class World {
     return count;
   }
 
-  /** Klapnięcie: usuwa trafione owady ze świata i zwraca je razem z liczbą spłoszonych. */
+  /** A strike: removes the hit bugs from the world, returns them and the number of startled flies. */
   strike(x, y, head) {
     const hits = this.bugs.filter((b) => isUnderSwatter(b, x, y, head));
     if (hits.length) {
@@ -161,7 +161,7 @@ export class World {
     this.separate(dt);
   }
 
-  /** Od rundy 4: klapka zawieszona za długo w jednym miejscu płoszy muchy pod sobą. */
+  /** From round 4: a swatter hovering in one place for too long scares the flies below it. */
   updateNerves(dt, pointer) {
     if (!this.round.nerves || !pointer) { this.hoverTime = 0; return; }
     const last = this.lastPointer;
@@ -196,7 +196,7 @@ export class World {
     const dy = b.target.y - b.y;
     const want = Math.atan2(dy, dx) + Math.sin(b.phase * 0.35 + b.id) * 0.9;
     b.heading += clamp(angleDiff(want, b.heading), -mv.turn * dt * 0.6, mv.turn * dt * 0.6);
-    // Muchy idą zrywami, reszta równo.
+    // Flies walk in bursts, the others steadily.
     const burst = b.type === 'fly' ? 0.65 + 0.75 * Math.max(0, Math.sin(b.phase * 0.5 + b.id * 2)) : 1;
     b.speed = this.tempo * this.round.walk * mv.walk * burst * this.u;
     b.x += Math.cos(b.heading) * b.speed * dt;
@@ -218,7 +218,7 @@ export class World {
     if (landing && !b.landing) { b.landing = this.pickTarget(b); b.panic = false; }
     if (!landing) {
       b.landing = null;
-      // Spłoszone muchy mogą wylecieć za krawędź, reszta krąży po ekranie.
+      // Startled flies may leave the screen, the others circle within it.
       if (!b.target || Math.hypot(b.target.x - b.x, b.target.y - b.y) < 60 * this.u) {
         b.target = { x: this.range(0, w), y: this.range(top, h) };
         if (b.panic) {
@@ -241,7 +241,7 @@ export class World {
     b.x += Math.cos(b.heading) * b.speed * dt;
     b.y += Math.sin(b.heading) * b.speed * dt;
 
-    // Nie odlatuj w nieskończoność.
+    // Do not fly off forever.
     const pad = 140 * this.u;
     b.x = clamp(b.x, -pad, w + pad);
     b.y = clamp(b.y, -pad, h + pad);
@@ -254,7 +254,7 @@ export class World {
     }
   }
 
-  /** Owady na ziemi delikatnie się rozpychają, żeby nie stały jeden na drugim. */
+  /** Grounded bugs gently push apart so they do not stand on one another. */
   separate(dt) {
     const g = this.bugs.filter((b) => b.state !== 'air');
     for (let i = 0; i < g.length; i++) {
@@ -276,7 +276,7 @@ export class World {
 
 export const unitFor = (w, h) => clamp(Math.min(w / 1200, h / 760), 0.55, 1.6);
 
-/** head: { w, h, angle } w pikselach. Test w układzie współrzędnych główki klapki. */
+/** head: { w, h, angle } in pixels. Tested in the local space of the swatter head. */
 export function isUnderSwatter(bug, x, y, head) {
   const c = Math.cos(-head.angle);
   const s = Math.sin(-head.angle);

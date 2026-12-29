@@ -1,25 +1,39 @@
-// Wyniki i ustawienia w localStorage. Nick jest unikalnym kluczem gracza
-// (bez rozróżniania wielkości liter), a zapisany wynik to jego rekord.
+// Results and settings in localStorage. The nick is the player's unique key
+// (case-insensitive); each player keeps one best result per round length.
+import { DURATION } from './config.js';
+
 const KEY = 'klap.v1';
 const MAX_PLAYERS = 100;
+
+/** The first release kept a single best score, always for 60 s rounds. */
+function upgrade(p) {
+  if (p.bests) return p;
+  return { nick: p.nick, games: p.games, last: p.at, bests: { [DURATION.default]: { score: p.best, rounds: p.rounds, at: p.at } } };
+}
 
 export function createStore(storage) {
   const read = () => {
     try {
       const d = JSON.parse(storage.getItem(KEY));
       if (d && typeof d === 'object') {
-        return { players: d.players ?? {}, settings: d.settings ?? {}, lastNick: d.lastNick ?? '' };
+        const players = Object.fromEntries(Object.entries(d.players ?? {}).map(([k, p]) => [k, upgrade(p)]));
+        return { players, settings: d.settings ?? {}, lastNick: d.lastNick ?? '' };
       }
-    } catch { /* uszkodzone lub niedostępne dane: zaczynamy od zera */ }
+    } catch { /* corrupted or unavailable data: start from scratch */ }
     return { players: {}, settings: {}, lastNick: '' };
   };
   let data = read();
   const write = () => {
     try { storage.setItem(KEY, JSON.stringify(data)); return true; } catch { return false; }
   };
-  // Prefiks chroni przed nickami w stylu "__proto__".
+  // The prefix guards against nicks like "__proto__".
   const keyOf = (nick) => `@${normalizeNick(nick).toLocaleLowerCase('pl')}`;
-  const ranking = () => Object.values(data.players).sort((a, b) => b.best - a.best || a.at - b.at);
+
+  /** Longer rounds earn more points, so every round length has its own ranking. */
+  const ranking = (seconds) => Object.values(data.players)
+    .filter((p) => p.bests[seconds])
+    .map((p) => ({ nick: p.nick, ...p.bests[seconds] }))
+    .sort((a, b) => b.score - a.score || a.at - b.at);
 
   return {
     find: (nick) => data.players[keyOf(nick)] ?? null,
@@ -27,27 +41,25 @@ export function createStore(storage) {
     settings: () => data.settings,
     saveSettings(patch) { data.settings = { ...data.settings, ...patch }; return write(); },
     ranking,
-    /** Zapisuje wynik gry. Zwraca { record, rank, saved }. */
-    saveResult(nick, score, rounds, now = Date.now()) {
-      data = read(); // inna karta mogła w międzyczasie coś dopisać
-      const clean = normalizeNick(nick);
-      const k = keyOf(clean);
-      const prev = data.players[k];
-      const record = !prev || score > prev.best;
-      data.players[k] = {
-        nick: prev?.nick ?? clean,
-        best: record ? score : prev.best,
-        rounds: record ? rounds : prev.rounds,
-        at: record ? now : prev.at,
-        games: (prev?.games ?? 0) + 1,
-      };
-      data.lastNick = data.players[k].nick;
-      const order = ranking();
-      const rank = order.indexOf(data.players[k]) + 1;
-      if (order.length > MAX_PLAYERS) {
-        const drop = order.filter((p) => p !== data.players[k]).at(-1);
-        delete data.players[keyOf(drop.nick)];
+    /** Saves a game result. Returns { record, rank, saved }. */
+    saveResult(nick, score, rounds, seconds, now = Date.now()) {
+      const { settings } = data;
+      data = { ...read(), settings }; // another tab may have written in the meantime
+      const key = keyOf(nick);
+      const player = data.players[key] ??= { nick: normalizeNick(nick), games: 0, bests: {} };
+      const prev = player.bests[seconds];
+      const record = !prev || score > prev.score;
+      if (record) player.bests[seconds] = { score, rounds, at: now };
+      player.games++;
+      player.last = now;
+      data.lastNick = player.nick;
+
+      const everyone = Object.entries(data.players);
+      if (everyone.length > MAX_PLAYERS) {
+        const [idle] = everyone.filter(([k]) => k !== key).sort(([, a], [, b]) => a.last - b.last)[0];
+        delete data.players[idle];
       }
+      const rank = ranking(seconds).findIndex((p) => p.nick === player.nick) + 1;
       return { record, rank, saved: write() };
     },
   };

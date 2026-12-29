@@ -1,11 +1,13 @@
-// Czysta logika punktacji, bez DOM i bez stanu globalnego (testy: tests/rules.test.js).
-import { COMBO_BONUS_SECONDS, COMBO_LENGTH, MAX_MULTIPLIER, POINTS } from './config.js';
+// Pure scoring logic, no DOM and no global state (see tests/rules.test.js).
+import {
+  COMBO_BONUS_SECONDS, COMBO_LENGTH, MAX_MULTIPLIER, MISS_LIMIT, MISS_PENALTY_SECONDS, POINTS,
+} from './config.js';
 
 export const isProtected = (type) => type !== 'fly';
 
 /**
- * Liczy wynik jednego klapnięcia.
- * Trafienie choć jednego owada pod ochroną kasuje punkty za muchy: zostają same kary.
+ * Scores a single strike.
+ * Hitting even one protected bug voids the points for flies: only the penalties remain.
  */
 export function scoreStrike(hits) {
   const flies = hits.filter((b) => !isProtected(b.type));
@@ -28,11 +30,20 @@ export function scoreStrike(hits) {
   };
 }
 
-/** Seria multi-klepnięć. Każde inne klapnięcie (pudło, jedna mucha, kara) ją zeruje. */
+/** Streak of multi-hits. Any other strike (miss, single fly, penalty) resets it. */
 export function advanceCombo(streak, strikeKind) {
   if (strikeKind !== 'multi') return { streak: 0, bonusSeconds: 0 };
   const next = streak + 1;
   return next >= COMBO_LENGTH
     ? { streak: 0, bonusSeconds: COMBO_BONUS_SECONDS }
     : { streak: next, bonusSeconds: 0 };
+}
+
+/** Strikes in a row that hit no fly. Swatting only a protected bug counts as a miss too. */
+export function advanceMisses(misses, fliesHit) {
+  if (fliesHit > 0) return { misses: 0, penaltySeconds: 0 };
+  const next = misses + 1;
+  return next >= MISS_LIMIT
+    ? { misses: 0, penaltySeconds: MISS_PENALTY_SECONDS }
+    : { misses: next, penaltySeconds: 0 };
 }

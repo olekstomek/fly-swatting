@@ -1,17 +1,10 @@
-// Efekty: napisy z komiksu, cząsteczki, fala uderzenia, spadające owady, ślady na ekranie.
+// Effects: comic words, particles, impact ring, falling bugs and marks left on the screen.
 import { drawBugAt, makeDecal } from './bugs-art.js';
 
 const TAU = Math.PI * 2;
 const rand = (a, b) => a + (b - a) * Math.random();
 const pick = (l) => l[Math.floor(Math.random() * l.length)];
 const MAX_DECALS = 34;
-
-export const WORDS = {
-  single: ['KLAP!', 'PLASK!', 'PAC!', 'CIACH!', 'BĘC!'],
-  multi: ['CHLAST!', 'ŁUBUDU!', 'BUCH!', 'TRZASK!'],
-  penalty: ['OJ!', 'AŁA!', 'NIE TA!', 'UPS!'],
-  miss: ['pudło', 'fiu…', 'obok'],
-};
 
 export class Effects {
   constructor(font) {
@@ -61,7 +54,7 @@ export class Effects {
     }
   }
 
-  /** Trafiony owad: losowo spada na dół albo zostaje przyklejony do ekranu. */
+  /** A hit bug either drops to the bottom or stays stuck to the screen, at random. */
   killed(bug, u, floor, dpr) {
     const splat = bug.type === 'fly';
     if (Math.random() < 0.5) {
@@ -77,7 +70,7 @@ export class Effects {
   }
 
   addDecal(bug, x, y, { splat, dpr, ghost = false }) {
-    // ghost: sama mała plamka po owadzie, który spadł
+    // ghost: just the small stain of a bug that fell off
     const d = ghost
       ? { ghost, r: bug.r * 0.5, spots: Array.from({ length: 5 }, () => [rand(-1.6, 1.6), rand(-1.6, 1.6), rand(0.25, 0.8)]) }
       : makeDecal(bug, { splat, dpr });
@@ -105,7 +98,7 @@ export class Effects {
     }
     this.falling = this.falling.filter((f) => !f.done);
 
-    // Najstarsze ślady bledną, żeby nie zasłaniały żywych much.
+    // The oldest marks fade so they do not hide live flies.
     const extra = this.decals.length - MAX_DECALS;
     this.decals.forEach((d, i) => { d.age += dt; if (i < extra || d.age > 25) d.fade += dt; });
     this.decals = this.decals.filter((d) => d.fade < 1);
@@ -113,7 +106,7 @@ export class Effects {
 
   drawBelow(c) {
     for (const d of this.decals) {
-      const settled = d.age > 1.2 ? 0.72 : 1; // świeże wyraźne, potem w tło
+      const settled = d.age > 1.2 ? 0.72 : 1; // crisp when fresh, then recedes
       c.globalAlpha = settled * (1 - d.fade);
       if (d.ghost) {
         c.fillStyle = 'rgba(124,142,38,0.7)';
@@ -157,14 +150,17 @@ export class Effects {
       const pop = this.reduced ? 1 : age < 0.18 ? 0.5 + (age / 0.18) * 0.65 : 1.15 - Math.min(0.15, (age - 0.18) * 0.6);
       c.save();
       c.font = `${t.size * u}px ${this.font}`;
-      const half = (c.measureText(t.text).width / 2) * 1.15 + 8;
-      const x = Math.max(half, Math.min(w - half, t.x)); // napis nie wychodzi za krawędź
+      const stroke = t.size * u * 0.24;
+      const full = c.measureText(t.text).width * 1.15 + stroke;
+      const fit = Math.min(1, (w - 24) / full); // long words shrink on narrow screens
+      const half = (full * fit) / 2 + 8;
+      const x = Math.max(half, Math.min(w - half, t.x)); // keep the word inside the screen
       c.translate(x, Math.max(top + t.size * u * 0.7, t.y - age * t.rise * u));
       c.rotate(t.tilt);
-      c.scale(pop, pop);
+      c.scale(pop * fit, pop * fit);
       c.globalAlpha = Math.min(1, t.life / (t.max * 0.35));
       c.strokeStyle = t.stroke;
-      c.lineWidth = t.size * u * 0.24;
+      c.lineWidth = stroke;
       c.strokeText(t.text, 0, 0);
       c.fillStyle = t.color;
       c.fillText(t.text, 0, 0);

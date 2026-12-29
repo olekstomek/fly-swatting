@@ -1,4 +1,4 @@
-// Rysowanie owadów na canvasie. Układ lokalny: promień owada = 1, głowa w stronę +x.
+// Bug drawing on canvas. Local space: bug radius = 1, head towards +x.
 const TAU = Math.PI * 2;
 
 const FLY_SKIN = {
@@ -24,7 +24,7 @@ function legs(c, bug, color, reach, width) {
     [0.42, 0.12, -0.18].forEach((x, i) => {
       const step = moving ? Math.sin(bug.phase + (i % 2 ? Math.PI : 0) + (side > 0 ? Math.PI : 0)) * 0.2 : 0;
       const spread = [0.55, 0.05, -0.55][i];
-      // Stojąca mucha zaciera przednie łapki.
+      // A resting fly rubs its front legs.
       const rub = bug.state === 'idle' && bug.type === 'fly' && i === 0;
       if (rub) {
         const k = Math.sin(bug.wing * 9) * 0.08;
@@ -78,7 +78,7 @@ function wings(c, bug, { len, wid, fold, fill, veins }) {
     wing(c, -1, fold + twitch, len, wid, fill, veins);
     return;
   }
-  // W locie: kilka nałożonych faz zamiast migania.
+  // In flight: a few blended wing phases instead of flicker.
   c.save();
   c.globalAlpha *= 0.5;
   for (const k of [0, 0.35, 0.7]) {
@@ -121,7 +121,7 @@ function drawFly(c, bug) {
   });
   legs(c, bug, '#1a1819', 0.78, 0.1);
   if (bug.belly) drawWings();
-  // odwłok
+  // abdomen
   let g = c.createRadialGradient(-0.4, -0.15, 0.05, -0.5, 0, 0.75);
   g.addColorStop(0, skin.shine);
   g.addColorStop(1, skin.body);
@@ -135,14 +135,14 @@ function drawFly(c, bug) {
     c.moveTo(x, -0.36); c.quadraticCurveTo(x - 0.1, 0, x, 0.36);
   }
   c.stroke();
-  // tułów
+  // thorax
   g = c.createRadialGradient(0.2, -0.14, 0.03, 0.15, 0, 0.5);
   g.addColorStop(0, skin.shine);
   g.addColorStop(1, skin.body);
   c.fillStyle = g;
   ellipse(c, 0.17, 0, 0.42, 0.4);
   c.fill();
-  // głowa i oczy
+  // head and eyes
   c.fillStyle = '#1a1819';
   ellipse(c, 0.62, 0, 0.24, 0.32);
   c.fill();
@@ -227,7 +227,7 @@ function drawBee(c, bug) {
   c.fillStyle = '#e39a1d';
   abdomen(); c.fill();
   stripes(c, abdomen, '#4a2a12', [-0.2, -0.55, -0.9], 0.17);
-  // futerko: krótkie włoski dookoła tułowia
+  // fur: short hairs around the thorax
   c.strokeStyle = '#d58a22';
   c.lineWidth = 0.07;
   c.lineCap = 'round';
@@ -300,7 +300,7 @@ function drawLadybug(c, bug) {
 
 const ART = { fly: drawFly, wasp: drawWasp, bee: drawBee, ladybug: drawLadybug };
 
-/** Rysuje owada w (0,0) w skali r. Do etykiet, śladów i samej gry. */
+/** Draws a bug at (x, y) with radius r. Used by labels, decals and the game itself. */
 export function drawBugAt(c, bug, x, y, r, heading) {
   c.save();
   c.translate(x, y);
@@ -324,7 +324,7 @@ export function drawBug(c, bug) {
   drawBugAt(c, bug, bug.x, bug.y, bug.r * (1 + bug.z * 0.28), bug.heading);
 }
 
-/** Błysk oczu w ciemności (runda nocna), rysowany nad mrokiem. */
+/** Eye glint in the dark (night round), drawn above the darkness. */
 export function drawEyeGlint(c, bug) {
   if (bug.type !== 'fly') return;
   const cos = Math.cos(bug.heading);
@@ -338,7 +338,7 @@ export function drawEyeGlint(c, bug) {
   }
 }
 
-/** Gotowy obrazek trupka z plamą, żeby nie rysować go od nowa w każdej klatce. */
+/** Pre-rendered dead bug with its splat, so it is not redrawn every frame. */
 export function makeDecal(bug, { splat, dpr, rng = Math.random }) {
   const size = Math.ceil(bug.r * 6);
   const cv = document.createElement('canvas');
