@@ -37,6 +37,7 @@ export const TIME_PENALTY_SECONDS = 5; // ...cost this many seconds, and so does
 export const IDLE_WARNING = 3; // the last seconds before the idle penalty are counted down on screen
 // Round length in seconds, chosen by the player.
 export const DURATION = { min: 30, max: 120, step: 15, default: 60 };
+export const DAILY_SECONDS = 60; // the daily challenge has one length, so that its scores can be compared
 export const COMBO_TEMPO = 1.12; // bugs speed up after each combo in the round
 export const STRIKE_COOLDOWN = 0.2;
 export const COUNTDOWN_STEP = 0.4; // seconds per number in the 3, 2, 1 before a round
@@ -44,6 +45,7 @@ export const COUNTDOWN_STEP = 0.4; // seconds per number in the 3, 2, 1 before a
 // gather: 0..1, how keenly bugs cluster around food and each other (higher = easier multi-hits)
 // startle: scare radius of a strike, nerves: how readily flies flee a hovering swatter
 // specials: special bugs that may visit the round; each round introduces at most one new kind
+// Daily challenges may also set flySize, specialEvery and tempo (see modes.js).
 // idleLimit: seconds without a strike before the time penalty. In simulated rounds the longest wait for two flies
 // under one swatter was 3.4 s in the first round and 1.5 s in the others, so no limit here forces a bad strike.
 // It is looser in the first round and in the dark.

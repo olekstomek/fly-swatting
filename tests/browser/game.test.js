@@ -132,6 +132,35 @@ describe('the game in Chrome', { concurrency: 4 }, () => {
     assert.equal(await page.evaluate(() => window.klap.store.find('Ann').games), 1);
   });
 
+  test('a quick game is one round, then the result, with its own ranking', async (t) => {
+    const page = await open(t);
+    await page.check('[name=mode][value=quick]', { force: true });
+    await page.selectOption('#quickRound', 'garden');
+    await start(page);
+    assert.equal(await page.evaluate(() => window.klap.round.scene), 'garden');
+    await page.evaluate(() => { window.klap.game.score = 700; window.klap.game.time = 0.01; });
+    await page.waitForSelector('#final[open]');
+    assert.deepEqual(await ranking(page), []);
+    assert.deepEqual(await page.evaluate(() => window.klap.store.ranking('garden-60').map((p) => p.score)), [700]);
+    await page.click('#final [value=menu]');
+    assert.match(await page.textContent('#boardTitle'), /Meadow/);
+    assert.match(await page.textContent('#board'), /700/);
+  });
+
+  test('the daily challenge follows the calendar, and the menu keeps up after midnight', async (t) => {
+    const page = await open(t);
+    await page.clock.setFixedTime(new Date(2026, 11, 29, 23, 59));
+    await page.check('[name=mode][value=daily]', { force: true });
+    assert.equal(await page.isVisible('#duration'), false);
+    const lead = await page.textContent('#lead');
+    await page.clock.setFixedTime(new Date(2026, 11, 30, 0, 1));
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+    assert.notEqual(await page.textContent('#lead'), lead);
+    await page.fill('#nick', 'Ann');
+    await page.click('#startForm .btn');
+    assert.equal(await page.evaluate(() => window.klap.game.board), 'daily-2026-12-30');
+  });
+
   test('leaving between rounds keeps the score', async (t) => {
     const page = await open(t);
     await start(page);

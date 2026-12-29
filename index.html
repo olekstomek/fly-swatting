@@ -56,13 +56,23 @@
       </div>
       <p class="lead" id="lead"></p>
       <form id="startForm" novalidate>
+        <fieldset class="side modes">
+          <legend data-i18n="mode">Game</legend>
+          <label><input type="radio" name="mode" value="full" checked><span data-i18n="modeFull">Full game</span></label>
+          <label><input type="radio" name="mode" value="quick"><span data-i18n="modeQuick">Quick game</span></label>
+          <label><input type="radio" name="mode" value="daily"><span data-i18n="modeDaily">Daily challenge</span></label>
+        </fieldset>
+        <div class="quick" id="quickRow" hidden>
+          <label for="quickRound" data-i18n="quickRound">Round</label>
+          <select id="quickRound"></select>
+        </div>
         <label for="nick" data-i18n="nick">Your nick</label>
         <div class="nick-row">
           <input id="nick" name="nick" maxlength="16" autocomplete="nickname" spellcheck="false" aria-describedby="nickHint">
           <button class="btn" type="submit" data-i18n="play">Play</button>
         </div>
         <p id="nickHint" class="hint" aria-live="polite"></p>
-        <div class="duration">
+        <div class="duration" id="durationRow">
           <label for="duration" data-i18n="duration">Round length</label>
           <output id="durationValue" for="duration"></output>
           <input id="duration" type="range" min="30" max="120" step="15" value="60">

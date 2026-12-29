@@ -19,6 +19,16 @@ npm install && npm run test:browser   # plays the real page in an installed Chro
 
 The game itself has no dependencies; `playwright-core` is used only by the browser tests.
 
+## Game modes
+
+- **Full game**: all rounds, one after another.
+- **Quick game**: one round of the player's choice.
+- **Daily challenge**: one 60 s round with a twist, such as only small flies or no light. It depends only on the date, so
+  everybody gets the same one, and it changes at midnight. Results are kept for two weeks.
+
+Each mode has its own rankings: the full and the quick game one for every round length (the quick game also for every
+round), the daily challenge one for every day.
+
 ## Rules
 
 | Round | Scene | What is new |
@@ -29,8 +39,7 @@ The game itself has no dependencies; `playwright-core` is used only by the brows
 | 4 | Server room | faster flies that flee a hovering swatter; the horsefly |
 | 5 | Night | darkness, only the area around the swatter is lit |
 
-- Each round lasts 30 to 120 s, set by the player in 15 s steps (60 s by default). Every length has its own ranking,
-  because longer rounds earn more points.
+- Each round lasts 30 to 120 s, set by the player in 15 s steps (60 s by default).
 - A fly is worth 10, 20 or 30 points depending on its size.
 - Special bugs drop in every 7 to 12 s, one at a time:
   - golden fly: 100 points, quick, leaves after 7 s;
@@ -56,6 +65,7 @@ Phones that support it (Chrome on Android does) vibrate on hits; the switch is i
 
 - `js/config.js`: numbers to tune (times, bug counts, special bugs, swatter size, points, speeds)
 - `js/i18n.js`: all visible text in both languages
+- `js/modes.js`: game modes and daily challenges
 - `js/rules.js`: scoring, combo, miss and idle penalties
 - `js/world.js`: bug movement, startling, hits
 - `js/scenes.js`, `js/bugs-art.js`, `js/swatter.js`, `js/fx.js`: drawing

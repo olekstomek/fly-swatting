@@ -1,10 +1,12 @@
 // Results and settings in localStorage. The nick is the player's unique key
-// (case-insensitive); each player keeps one best result per round length.
+// (case-insensitive); each player keeps one best result per board. A board is a separate ranking,
+// such as one round length of the full game or one daily challenge (see modes.js).
 const KEY = 'klap.v2';
 // Scores from before the shrinking combo bonus cannot be beaten under the current rules, so v2 starts
 // a new ranking. The old data is only read here and stays in the browser untouched.
 const OLD_KEY = 'klap.v1';
 const MAX_PLAYERS = 100;
+const DAILY_KEPT = 14; // days after which the results of a daily challenge are dropped
 
 const empty = () => ({ players: {}, settings: {}, lastNick: '', unfinished: {} });
 
@@ -42,10 +44,9 @@ export function createStore(storage) {
   // The prefix guards against nicks like "__proto__".
   const keyOf = (nick) => `@${normalizeNick(nick).toLocaleLowerCase('pl')}`;
 
-  /** Longer rounds earn more points, so every round length has its own ranking. */
-  const ranking = (seconds) => Object.values(data.players)
-    .filter((p) => p.bests[seconds])
-    .map((p) => ({ nick: p.nick, ...p.bests[seconds] }))
+  const ranking = (board) => Object.values(data.players)
+    .filter((p) => p.bests[board])
+    .map((p) => ({ nick: p.nick, ...p.bests[board] }))
     .sort((a, b) => b.score - a.score || a.at - b.at);
 
   const store = {
@@ -59,13 +60,13 @@ export function createStore(storage) {
     },
     ranking,
     /** Saves a game result. Returns { record, rank, saved }. */
-    saveResult(nick, score, rounds, seconds, now = Date.now()) {
+    saveResult(nick, score, rounds, board, now = Date.now()) {
       refresh();
       const key = keyOf(nick);
       const player = data.players[key] ??= { nick: normalizeNick(nick), games: 0, bests: {} };
-      const prev = player.bests[seconds];
+      const prev = player.bests[board];
       const record = !prev || score > prev.score;
-      if (record) player.bests[seconds] = { score, rounds, at: now };
+      if (record) player.bests[board] = { score, rounds, at: now };
       player.games++;
       player.last = now;
       data.lastNick = player.nick;
@@ -75,16 +76,20 @@ export function createStore(storage) {
         const [idle] = everyone.filter(([k]) => k !== key).sort(([, a], [, b]) => a.last - b.last)[0];
         delete data.players[idle];
       }
-      const rank = ranking(seconds).findIndex((p) => p.nick === player.nick) + 1;
+      const oldest = `daily-${new Date(now - DAILY_KEPT * 86400000).toISOString().slice(0, 10)}`;
+      for (const { bests } of Object.values(data.players)) {
+        for (const k of Object.keys(bests)) if (k.startsWith('daily-') && k < oldest) delete bests[k];
+      }
+      const rank = ranking(board).findIndex((p) => p.nick === player.nick) + 1;
       return { record, rank, saved: write() };
     },
     /**
      * Keeps the state of a game that the player may not come back to. The next createStore()
      * turns it into a result, unless dropUnfinished() is called first.
      */
-    saveUnfinished(id, { nick, score, rounds, seconds }, now = Date.now()) {
+    saveUnfinished(id, { nick, score, rounds, board }, now = Date.now()) {
       refresh();
-      data.unfinished[id] = { nick, score, rounds, seconds, at: now };
+      data.unfinished[id] = { nick, score, rounds, board, at: now };
       return write();
     },
     dropUnfinished(id) {
@@ -97,7 +102,7 @@ export function createStore(storage) {
 
   for (const [id, r] of Object.entries(data.unfinished)) {
     store.dropUnfinished(id);
-    store.saveResult(r.nick, r.score, r.rounds, r.seconds, r.at);
+    store.saveResult(r.nick, r.score, r.rounds, r.board ?? r.seconds, r.at);
   }
   return store;
 }

@@ -115,8 +115,8 @@ test('blocked storage still keeps the ranking until the page is closed', () => {
 test('an abandoned game becomes a result on the next visit, once', () => {
   const mem = memory();
   const s = createStore(mem);
-  s.saveUnfinished('g1', { nick: 'Ann', score: 300, rounds: 1, seconds: 60 });
-  s.saveUnfinished('g1', { nick: 'Ann', score: 500, rounds: 2, seconds: 60 });
+  s.saveUnfinished('g1', { nick: 'Ann', score: 300, rounds: 1, board: '60' });
+  s.saveUnfinished('g1', { nick: 'Ann', score: 500, rounds: 2, board: '60' });
   assert.equal(s.find('Ann'), null);
   for (let visit = 0; visit < 2; visit++) {
     const next = createStore(mem);
@@ -128,7 +128,7 @@ test('an abandoned game becomes a result on the next visit, once', () => {
 test('a game that was resumed and finished counts once, with its final score', () => {
   const mem = memory();
   const s = createStore(mem);
-  s.saveUnfinished('g1', { nick: 'Ann', score: 500, rounds: 2, seconds: 60 });
+  s.saveUnfinished('g1', { nick: 'Ann', score: 500, rounds: 2, board: '60' });
   s.dropUnfinished('g1');
   assert.equal(s.saveResult('Ann', 200, 5, 60).record, true);
   const next = createStore(mem);
@@ -148,4 +148,21 @@ test('damaged parts of the saved data are left out and the rest is kept', () => 
   assert.deepEqual(none.ranking(60), []);
   assert.deepEqual(none.settings(), { side: 'inside' });
   assert.equal(none.saveResult('Ann', 10, 5, 60).record, true);
+});
+
+test('an abandoned game saved before the rankings got names still counts', () => {
+  const g1 = { nick: 'Ann', score: 500, rounds: 2, seconds: 60, at: 1 };
+  const s = createStore(memory([['klap.v2', JSON.stringify({ unfinished: { g1 } })]]));
+  assert.equal(s.find('Ann').bests[60].score, 500);
+});
+
+test('results of old daily challenges are dropped, everything else stays', () => {
+  const s = createStore(memory());
+  const at = (d) => Date.UTC(2026, 11, d, 12);
+  s.saveResult('Ann', 10, 1, 'daily-2026-12-01', at(1));
+  s.saveResult('Ann', 20, 1, 'garden-60', at(1));
+  s.saveResult('Ann', 30, 1, 'daily-2026-12-20', at(20));
+  s.saveResult('Bob', 40, 1, 'daily-2026-12-29', at(29));
+  assert.deepEqual(Object.keys(s.find('Ann').bests).sort(), ['daily-2026-12-20', 'garden-60']);
+  assert.deepEqual(s.ranking('daily-2026-12-29').map((p) => p.nick), ['Bob']);
 });

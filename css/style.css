@@ -22,7 +22,7 @@
 html, body { height: 100%; margin: 0; }
 body { background: #2a1d16; color: var(--ink); font: 500 1.0625rem/1.4 var(--text); overflow: hidden; }
 h1, h2, p, ul, ol, dl { margin: 0; padding: 0; }
-button, input { font: inherit; color: inherit; }
+button, input, select { font: inherit; color: inherit; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 #stage { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; user-select: none; }
@@ -88,6 +88,9 @@ body:not([data-screen='menu']) #menu { display: none; }
 .side input { position: absolute; opacity: 0; }
 .side span { display: grid; place-items: center; min-height: 44px; padding: 2px 8px; height: 100%; text-align: center; line-height: 1.15; border: 3px solid var(--ink); }
 .side label + label span { border-left-width: 0; }
+.modes { margin: 0 0 12px; }
+.quick { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+.quick select { flex: 1; min-width: 0; min-height: 44px; padding: 0 10px; background: #fffaf0; border: 3px solid var(--ink); border-radius: 2px; font-weight: 700; cursor: pointer; }
 .side input:checked + span { background: var(--ink); color: var(--paper); font-weight: 700; }
 .side label:hover input:not(:checked) + span { background: var(--paper-deep); }
 

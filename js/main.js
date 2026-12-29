@@ -2,6 +2,7 @@ import {
   COMBO_TEMPO, COUNTDOWN_STEP, DURATION, MENU_ROUND, POINTS, ROUNDS, STRIKE_COOLDOWN,
 } from './config.js';
 import { MESSAGES, detectLanguage } from './i18n.js';
+import { MODES, planGame } from './modes.js';
 import { advanceCombo, advanceIdle, advanceMisses, comboBonus, isProtected, scoreStrike, worthSaving } from './rules.js';
 import { World, unitFor } from './world.js';
 import { drawBug, drawBugAt, drawBugShadow, drawEyeGlint } from './bugs-art.js';
@@ -43,7 +44,7 @@ function safeStorage() {
 const view = { w: 0, h: 0, u: 1, dpr: 1 };
 const pointer = { x: 0, y: 0, over: false };
 const settings = {
-  side: 'front', muted: false, vibration: true, seconds: DURATION.default, language: detectLanguage(navigator.languages),
+  side: 'front', muted: false, vibration: true, seconds: DURATION.default, mode: 'full', quickRound: ROUNDS[0].scene, language: detectLanguage(navigator.languages),
   ...store.settings(),
 };
 /** The dictionary of the current language. */
@@ -108,26 +109,29 @@ function loadRound(next) {
 
 // ---------- game flow ----------
 function startGame(nick) {
-  game = { id: `${Date.now()}-${Math.random()}`, nick, index: 0, score: 0, results: [], seconds: settings.seconds };
+  game = { id: `${Date.now()}-${Math.random()}`, nick, index: 0, score: 0, results: [], ...planGame(settings, new Date()) };
   prepareRound();
 }
 
 function prepareRound() {
-  loadRound(ROUNDS[game.index]);
+  loadRound(game.rounds[game.index]);
   game.time = game.maxTime = game.seconds;
   game.streak = 0;
   game.misses = 0;
   game.idle = 0;
   game.stats = { points: 0, strikes: 0, hits: 0, flies: 0, best: 0, combos: 0, timePenalties: 0, penalties: 0, specials: 0 };
   refreshHud(true);
-  $('introNo').textContent = round.id;
-  $('introTitle').textContent = roundText(round).name;
-  const rules = [...roundText(round).rules, t().idleRule(round.idleLimit), ...(round.dark && touchScreen.matches ? [t().nightTouch] : [])];
+  $('introNo').textContent = game.rounds.length > 1 ? round.id : '';
+  $('introTitle').textContent = playedName();
+  const rules = [...(game.challenge ? [t().challenges[game.challenge].rule] : []), ...roundText(round).rules, t().idleRule(round.idleLimit), ...(round.dark && touchScreen.matches ? [t().nightTouch] : [])];
   $('introRules').replaceChildren(...rules.map((r) => el('li', r)));
   setScreen('intro');
   $('intro').showModal();
   drawCast($('introArt'), round.cast);
 }
+
+/** Name of the current round, or of the daily challenge. */
+const playedName = () => (game.challenge ? t().challenges[game.challenge].name : roundText(round).name);
 
 function beginCountdown() {
   setScreen('count');
@@ -195,15 +199,10 @@ function loseTime(seconds, said) {
   $('announcer').textContent = said;
 }
 
-function endRound() {
-  fx.texts = [];
+function roundStats() {
   const s = game.stats;
   const m = t();
-  game.results.push({ scene: round.scene, points: s.points });
-  const last = game.index === ROUNDS.length - 1;
-  $('summaryTitle').textContent = m.roundOver(roundText(round).name);
-  $('summaryPoints').textContent = signed(s.points);
-  fillStats($('summaryStats'), [
+  return [
     [m.statFlies, s.flies],
     [m.statAccuracy, s.strikes ? `${Math.round((s.hits / s.strikes) * 100)}%` : m.statNone],
     [m.statBest, s.best],
@@ -211,9 +210,19 @@ function endRound() {
     [m.statSpecials, s.specials],
     [m.statLost, s.timePenalties],
     ...(Object.keys(round.count).length > 1 ? [[m.statProtected, s.penalties]] : []),
-    [m.statTotal, fmt(game.score)],
-  ]);
-  $('summaryNext').textContent = last ? m.seeResult : m.next(roundText(ROUNDS[game.index + 1]).name);
+  ];
+}
+
+function endRound() {
+  fx.texts = [];
+  const m = t();
+  game.results.push({ scene: round.scene, points: game.stats.points });
+  if (game.rounds.length === 1) return finishGame();
+  const last = game.index === game.rounds.length - 1;
+  $('summaryTitle').textContent = m.roundOver(roundText(round).name);
+  $('summaryPoints').textContent = signed(game.stats.points);
+  fillStats($('summaryStats'), [...roundStats(), [m.statTotal, fmt(game.score)]]);
+  $('summaryNext').textContent = last ? m.seeResult : m.next(roundText(game.rounds[game.index + 1]).name);
   setScreen('summary');
   $('summary').showModal();
 }
@@ -221,31 +230,31 @@ function endRound() {
 /** The page may never come back, or it may return from the back/forward cache and play on. */
 function keepUnfinished() {
   if (screen === 'final' || !worthSaving(game)) return;
-  store.saveUnfinished(game.id, { nick: game.nick, score: game.score, rounds: game.index + 1, seconds: game.seconds });
+  store.saveUnfinished(game.id, { nick: game.nick, score: game.score, rounds: game.index + 1, board: game.board });
 }
 
 function finishGame() {
   store.dropUnfinished(game.id);
-  const res = store.saveResult(game.nick, game.score, game.index + 1, game.seconds);
+  const res = store.saveResult(game.nick, game.score, game.index + 1, game.board);
   const m = t();
-  $('finalTitle').textContent = m.verdicts[verdict(game.score, game.seconds)];
+  $('finalTitle').textContent = m.verdicts[verdict(game)];
   $('finalPoints').textContent = `${fmt(game.score)} ${m.points}`;
   $('finalNote').textContent = !res.saved
     ? m.notSaved
     : res.record
       ? m.newRecord(game.nick, res.rank)
-      : m.oldRecord(game.nick, fmt(store.find(game.nick).bests[game.seconds].score));
-  fillStats($('finalRounds'), game.results.map((r) => [m.rounds[r.scene].name, signed(r.points)]));
+      : m.oldRecord(game.nick, fmt(store.find(game.nick).bests[game.board].score));
+  fillStats($('finalRounds'), game.rounds.length === 1 ? roundStats() : game.results.map((r) => [m.rounds[r.scene].name, signed(r.points)]));
   setScreen('final');
   $('final').showModal();
   if (res.record && game.score > 0) { fx.confetti(view.w, view.u); sound.combo(); }
 }
 
-/** Index of the closing line; thresholds are set for 60 s rounds. */
-function verdict(score, seconds) {
+/** Index of the closing line; thresholds are points per 60 s round. */
+function verdict({ score, seconds, rounds }) {
   if (score < 0) return 0;
-  const perMinute = (score * 60) / seconds;
-  return 1 + [1500, 6000, 12000].filter((limit) => perMinute >= limit).length;
+  const perRound = (score * 60) / seconds / rounds.length;
+  return 1 + [300, 1200, 2400].filter((limit) => perRound >= limit).length;
 }
 
 function pauseGame() {
@@ -260,8 +269,7 @@ function toMenu() {
   loadRound(MENU_ROUND);
   setScreen('menu');
   drawHero(); // the window may have changed its size during the game
-  renderBoard();
-  updateNickHint();
+  renderMode(); // the daily challenge may have changed at midnight
 }
 
 // Esc closes a dialog without a choice (returnValue ''): the default action applies.
@@ -280,7 +288,7 @@ onDialog('pause', (v) => {
   } else setScreen(game.resumeTo);
 });
 onDialog('summary', () => {
-  if (game.index === ROUNDS.length - 1) return finishGame();
+  if (game.index === game.rounds.length - 1) return finishGame();
   game.index++;
   prepareRound();
 });
@@ -404,8 +412,9 @@ function refreshHud(full = false) {
   showStreak($('hudMiss'), game.misses, t().missLabel(game.misses));
   if (full) {
     $('hudNick').textContent = game.nick;
-    $('hudRoundNo').textContent = t().roundOf(round.id, ROUNDS.length);
-    $('hudRoundName').textContent = roundText(round).name;
+    $('hudRoundNo').textContent = game.rounds.length > 1
+      ? t().roundOf(round.id, game.rounds.length) : t()[game.mode === 'daily' ? 'modeDaily' : 'modeQuick'];
+    $('hudRoundName').textContent = playedName();
   }
   refreshTime();
 }
@@ -498,8 +507,10 @@ function fillStats(dl, rows) {
 }
 
 function renderBoard() {
-  $('boardTitle').textContent = t().board(settings.seconds);
-  const top = store.ranking(settings.seconds).slice(0, 8);
+  const { mode, board, seconds, rounds } = planGame(settings, new Date());
+  const m = t();
+  $('boardTitle').textContent = mode === 'daily' ? m.boardDaily : mode === 'quick' ? m.boardQuick(roundText(rounds[0]).name, seconds) : m.board(seconds);
+  const top = store.ranking(board).slice(0, 8);
   const mine = store.lastNick();
   $('board').replaceChildren(...(top.length ? top.map((p, i) => {
     const li = el('li', undefined, p.nick === mine ? 'me' : '');
@@ -567,7 +578,7 @@ function drawCast(cv, cast) {
   const c = sketchCanvas(cv, w, h);
   sunburst(c, w, h, w * 0.6, h * 0.5);
   cast.forEach((type, i) => {
-    const x = w * (cast.length === 1 ? 0.64 : 0.42 + (i * 0.44) / (cast.length - 1));
+    const x = w * (cast.length === 1 ? 0.64 : 0.42 + (i * (cast.length === 2 ? 0.36 : 0.44)) / (cast.length - 1));
     const y = h * (cast.length === 1 ? 0.5 : i % 2 ? 0.36 : 0.6);
     const r = h * (cast.length === 1 ? 0.3 : cast.length === 2 ? 0.22 : 0.15);
     c.fillStyle = '#f7ead0';
@@ -582,9 +593,9 @@ function updateNickHint() {
   const hint = $('nickHint');
   $('nick').removeAttribute('aria-invalid');
   hint.classList.remove('bad');
-  const best = known?.bests[settings.seconds]?.score;
+  const best = known?.bests[planGame(settings, new Date()).board]?.score;
   hint.textContent = known
-    ? t().nickKnown(known.games, best === undefined ? null : fmt(best), settings.seconds)
+    ? t().nickKnown(known.games, best === undefined ? null : fmt(best))
     : t().nickHint;
 }
 
@@ -637,10 +648,33 @@ function setSeconds(value) {
   $('duration').value = settings.seconds;
   $('durationValue').textContent = t().seconds(settings.seconds);
   $('duration').setAttribute('aria-valuetext', t().seconds(settings.seconds));
-  $('lead').textContent = t().lead(settings.seconds);
+  renderMode();
+}
+/** Everything in the menu that depends on the mode, the round and the length. */
+function renderMode() {
+  const { mode, seconds, rounds, challenge } = planGame(settings, new Date());
+  const m = t();
+  const scene = roundText(rounds[0]).name;
+  $('quickRow').hidden = mode !== 'quick';
+  $('durationRow').hidden = mode === 'daily';
+  $('lead').textContent = mode === 'daily' ? m.leadDaily(m.challenges[challenge].name, scene, m.challenges[challenge].rule, seconds)
+    : mode === 'quick' ? m.leadQuick(seconds) : m.lead(seconds);
   renderBoard();
   updateNickHint();
 }
+
+function setMode(patch) {
+  Object.assign(settings, patch);
+  if (!MODES.includes(settings.mode)) settings.mode = 'full';
+  if (!ROUNDS.some((r) => r.scene === settings.quickRound)) settings.quickRound = ROUNDS[0].scene;
+  store.saveSettings({ mode: settings.mode, quickRound: settings.quickRound });
+  document.querySelector(`input[name="mode"][value="${settings.mode}"]`).checked = true;
+  $('quickRound').value = settings.quickRound;
+  renderMode();
+}
+document.querySelectorAll('input[name="mode"]').forEach((r) => r.addEventListener('change', () => setMode({ mode: r.value })));
+$('quickRound').addEventListener('change', () => setMode({ quickRound: $('quickRound').value }));
+
 $('duration').addEventListener('input', () => setSeconds($('duration').value));
 
 /** Fills every piece of static text; the rest is read from t() when it is shown. */
@@ -656,6 +690,12 @@ function setLanguage(language) {
     b.setAttribute('aria-pressed', String(b.dataset.language === settings.language));
   }
   renderPrices();
+  $('quickRound').replaceChildren(...ROUNDS.map((r) => {
+    const o = el('option', roundText(r).name);
+    o.value = r.scene;
+    return o;
+  }));
+  $('quickRound').value = settings.quickRound;
   setSeconds(settings.seconds);
   paintBackground();
 }
@@ -696,7 +736,7 @@ window.addEventListener('keydown', (e) => {
 });
 window.addEventListener('blur', pauseGame);
 // A hidden tab can be killed without another event, which is common on phones.
-document.addEventListener('visibilitychange', () => { if (document.hidden) { pauseGame(); keepUnfinished(); } });
+document.addEventListener('visibilitychange', () => { if (document.hidden) { pauseGame(); keepUnfinished(); } else if (screen === 'menu') renderMode(); });
 window.addEventListener('pagehide', keepUnfinished);
 window.addEventListener('resize', () => { resize(); if (screen === 'menu') drawHero(); });
 
@@ -710,6 +750,7 @@ function loadInitial() {
   setSide(settings.side === 'inside' ? 'inside' : 'front');
   setMuted(Boolean(settings.muted));
   setVibration(Boolean(settings.vibration));
+  setMode({});
   setLanguage(settings.language);
   drawHero();
   setScreen('menu');
