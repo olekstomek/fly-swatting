@@ -602,7 +602,8 @@ describe('the game in Chrome', { concurrency: 4 }, () => {
     await page.click('#final [value=menu]');
     await page.click('#trophiesBtn');
     assert.equal(await page.locator('[name=swatter]:enabled').count(), 2);
-    await page.check('[name=swatter][value=slipper]', { force: true });
+    // Clicks the card as a player does. A forced click on the hidden input would not wait until the dialog stops moving.
+    await page.click('#swatterList label:has([value=slipper])');
     await page.reload();
     await page.click('#trophiesBtn');
     assert.ok(await page.isChecked('[name=swatter][value=slipper]'));
