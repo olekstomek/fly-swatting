@@ -2,7 +2,7 @@ import {
   COMBO_TEMPO, DURATION, MENU_ROUND, POINTS, ROUNDS, STRIKE_COOLDOWN,
 } from './config.js';
 import { MESSAGES, detectLanguage } from './i18n.js';
-import { advanceCombo, advanceIdle, advanceMisses, comboBonus, scoreStrike, worthSaving } from './rules.js';
+import { advanceCombo, advanceIdle, advanceMisses, comboBonus, isProtected, scoreStrike, worthSaving } from './rules.js';
 import { World, unitFor } from './world.js';
 import { drawBug, drawBugAt, drawBugShadow, drawEyeGlint } from './bugs-art.js';
 import { Swatter } from './swatter.js';
@@ -116,7 +116,7 @@ function prepareRound() {
   game.streak = 0;
   game.misses = 0;
   game.idle = 0;
-  game.stats = { points: 0, strikes: 0, hits: 0, flies: 0, best: 0, combos: 0, timePenalties: 0, penalties: 0 };
+  game.stats = { points: 0, strikes: 0, hits: 0, flies: 0, best: 0, combos: 0, timePenalties: 0, penalties: 0, specials: 0 };
   refreshHud(true);
   $('introNo').textContent = round.id;
   $('introTitle').textContent = roundText(round).name;
@@ -176,6 +176,11 @@ function tickIdle(dt) {
   }
 }
 
+function addTime(seconds) {
+  game.time += seconds;
+  game.maxTime = Math.max(game.maxTime, game.time);
+}
+
 function loseTime(seconds, said) {
   game.stats.timePenalties++;
   game.time = Math.max(0, game.time - seconds);
@@ -197,6 +202,7 @@ function endRound() {
     [m.statAccuracy, s.strikes ? `${Math.round((s.hits / s.strikes) * 100)}%` : m.statNone],
     [m.statBest, s.best],
     [m.statCombos, s.combos],
+    [m.statSpecials, s.specials],
     [m.statLost, s.timePenalties],
     ...(Object.keys(round.count).length > 1 ? [[m.statProtected, s.penalties]] : []),
     [m.statTotal, fmt(game.score)],
@@ -275,6 +281,12 @@ onDialog('summary', () => {
 onDialog('final', (v) => (v === 'again' ? startGame(game.nick) : toMenu()));
 
 // ---------- strike ----------
+const PROTECTED_BURST = ['#ffd45c', '#fff3d6', '#e8a91c'];
+const BURST = {
+  fly: ['#7c8e26', '#a9b84a', '#5d6b1c'], gold: ['#ffd45c', '#fff3b0', '#e8a91c', '#ffffff'],
+  wasp: PROTECTED_BURST, bee: PROTECTED_BURST, ladybug: PROTECTED_BURST,
+};
+
 function strike() {
   if (screen !== 'play' || cooldown > 0) return;
   cooldown = STRIKE_COOLDOWN;
@@ -282,18 +294,19 @@ function strike() {
   const { x, y } = pointer;
   const { u } = view;
   const inside = settings.side === 'inside';
-  const { hits, startled } = world.strike(x, y, Swatter.head(round.swatter, u, settings.side));
-  const res = scoreStrike(hits);
+  const { hits, hurt, startled } = world.strike(x, y, Swatter.head(round.swatter, u, settings.side));
+  const res = scoreStrike(hits, hurt.length);
   const combo = advanceCombo(game.streak, res.kind, game.stats.combos);
-  const missed = advanceMisses(game.misses, res.flies);
+  const missed = advanceMisses(game.misses, res.flies + hurt.length);
   const s = game.stats;
   const m = t();
 
   s.strikes++;
-  if (res.flies) s.hits++;
+  if (res.flies || hurt.length) s.hits++;
   s.flies += res.flies;
   s.best = Math.max(s.best, res.flies);
   s.penalties += res.guarded;
+  s.specials += hits.filter((b) => round.specials.includes(b.type)).length;
   s.points += res.points;
   game.score += res.points;
   game.streak = combo.streak;
@@ -305,8 +318,9 @@ function strike() {
   fx.impact(x, y, u, res.kind);
   for (const b of hits) {
     fx.killed(b, u, view.h, view.dpr);
-    fx.burst(b.x, b.y, u, b.type === 'fly' ? ['#7c8e26', '#a9b84a', '#5d6b1c'] : ['#ffd45c', '#fff3d6', '#e8a91c'], 12);
+    fx.burst(b.x, b.y, u, BURST[b.type] ?? BURST.fly, b.type === 'gold' ? 40 : 12);
   }
+  for (const b of hurt) fx.burst(b.x, b.y, u, ['#fff3d6', '#ffd45c', '#ffffff'], 16);
 
   const top = y - round.swatter.h * u * 0.62;
   if (res.kind === 'miss') {
@@ -316,20 +330,30 @@ function strike() {
     sound.penalty();
     fx.word(pick(m.words.penalty), x, top, { size: 58, color: '#ff8266' });
     fx.word(fmt(res.points), x, y, { size: 46, color: '#ff8266', life: 1.1, tilt: 0, delay: 0.1 });
+  } else if (res.points === 0) {
+    fx.word(pick(m.words.hurt), x, top, { size: 46, color: '#fff8e8' }); // only horseflies, none swatted yet
   } else {
     sound.squish(res.flies);
     sound.points(res.multiplier);
     const multi = res.kind === 'multi';
-    fx.word(pick(m.words[res.kind]), x, top, { size: multi ? 74 : 46, color: multi ? '#ffd45c' : '#fff8e8', life: multi ? 0.95 : 0.7 });
+    const gold = hits.some((b) => b.type === 'gold');
+    if (gold) sound.jackpot();
+    fx.word(pick(m.words[gold ? 'gold' : res.kind]), x, top, { size: multi ? 74 : 46, color: multi ? '#ffd45c' : '#fff8e8', life: multi ? 0.95 : 0.7 });
     fx.word(`+${res.points}`, x, y, { size: multi ? 52 : 36, color: '#d6f08a', life: 1, tilt: 0, delay: 0.08 });
     if (multi) fx.word(`×${res.multiplier}`, x + 110 * u, y - 20 * u, { size: 50, color: '#ff9a5c', life: 0.95, delay: 0.14 });
   }
+  if (hurt.length) sound.clang();
   if (startled) sound.scatter();
+  if (res.bonusSeconds) {
+    addTime(res.bonusSeconds);
+    sound.bonusTime();
+    fx.word(m.bonusTime(res.bonusSeconds), x, y + 62 * u, { size: 40, color: '#d9b8ff', life: 1.2, delay: 0.2, tilt: 0 });
+    $('announcer').textContent = m.clockSaid(res.bonusSeconds);
+  }
 
   if (combo.bonusSeconds) {
     s.combos++;
-    game.time += combo.bonusSeconds;
-    game.maxTime = Math.max(game.maxTime, game.time);
+    addTime(combo.bonusSeconds);
     world.tempo *= COMBO_TEMPO;
     sound.combo();
     fx.confetti(view.w, u);
@@ -434,7 +458,8 @@ function step(dt) {
   if (!frozen) {
     sceneTime += dt;
     cooldown = Math.max(0, cooldown - dt);
-    world.update(dt, screen === 'play' && pointer.over ? pointer : null);
+    const arrived = world.update(dt, screen === 'play' && pointer.over ? pointer : null);
+    if (arrived && screen === 'play') sound.arrival(arrived.type);
     fx.update(dt);
     swatter.update(dt);
     if (screen === 'count') tickCountdown(dt);
@@ -486,14 +511,14 @@ const model = (type, size, extra = {}) => ({ type, size, z: 0, state: 'walk', ph
 
 function renderPrices() {
   $('prices').replaceChildren(...Object.entries(POINTS).map(([type, pts]) => {
-    const tr = el('tr', undefined, pts.S < 0 ? 'minus' : '');
+    const tr = el('tr', undefined, isProtected(type) ? 'minus' : '');
     const th = el('th');
     th.scope = 'row';
     const cv = el('canvas');
     cv.setAttribute('aria-hidden', 'true');
     drawBugAt(sketchCanvas(cv, 40, 34), model(type, 'M'), 21, 17, 12, 0);
     th.append(cv, t().bugs[type]);
-    tr.append(th, ...['S', 'M', 'L'].map((s) => el('td', signed(pts[s]))));
+    tr.append(th, ...['S', 'M', 'L'].map((s) => el('td', s in pts ? signed(pts[s]) : '')));
     return tr;
   }));
 }

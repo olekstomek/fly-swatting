@@ -23,15 +23,20 @@ The game itself has no dependencies; `playwright-core` is used only by the brows
 
 | Round | Scene | What is new |
 |---|---|---|
-| 1 | Kitchen | flies only, nothing scares them |
-| 2 | Desktop | striking near a fly scares it off for 1.2 to 4.5 s, then it lands again |
+| 1 | Kitchen | flies only, nothing scares them; the golden fly |
+| 2 | Desktop | striking near a fly scares it off for 1.2 to 4.5 s, then it lands again; the clock fly |
 | 3 | Meadow | wasps, bees and ladybugs join in (negative points) |
-| 4 | Server room | faster flies that flee a hovering swatter |
+| 4 | Server room | faster flies that flee a hovering swatter; the horsefly |
 | 5 | Night | darkness, only the area around the swatter is lit |
 
 - Each round lasts 30 to 120 s, set by the player in 15 s steps (60 s by default). Every length has its own ranking,
   because longer rounds earn more points.
 - A fly is worth 10, 20 or 30 points depending on its size.
+- Special bugs drop in every 7 to 12 s, one at a time:
+  - golden fly: 100 points, quick, leaves after 7 s;
+  - clock fly: 20 points and +5 s, leaves after 8 s;
+  - horsefly: 80 points, but it takes two strikes. The first one brings no points and only knocks it into the air,
+    though it counts as a fly for the multiplier and the streaks.
 - Several flies in one strike: the sum times the number of flies, up to ×5.
 - Hitting a protected bug: penalty only, flies from the same strike do not count. The score can go below zero.
 - Three strikes in a row with at least two flies each make a combo: bugs in that round speed up by 12% and you get extra time.
@@ -48,7 +53,7 @@ On a touch screen a tap swats. At night a finger only moves the torch, and a dou
 
 ## Where things are
 
-- `js/config.js`: numbers to tune (times, bug counts, swatter size, points, speeds)
+- `js/config.js`: numbers to tune (times, bug counts, special bugs, swatter size, points, speeds)
 - `js/i18n.js`: all visible text in both languages
 - `js/rules.js`: scoring, combo, miss and idle penalties
 - `js/world.js`: bug movement, startling, hits

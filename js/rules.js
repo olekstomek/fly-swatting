@@ -1,32 +1,37 @@
 // Pure scoring logic, no DOM and no global state (see tests/rules.test.js).
 import {
-  COMBO_BONUS_SECONDS, COMBO_LENGTH, IDLE_WARNING, MAX_MULTIPLIER, MISS_LIMIT, TIME_PENALTY_SECONDS, POINTS,
+  CLOCK_SECONDS, COMBO_BONUS_SECONDS, COMBO_LENGTH, IDLE_WARNING, MAX_MULTIPLIER, MISS_LIMIT, TIME_PENALTY_SECONDS, POINTS,
 } from './config.js';
 
-export const isProtected = (type) => type !== 'fly';
+const PROTECTED = new Set(['ladybug', 'wasp', 'bee']);
+export const isProtected = (type) => PROTECTED.has(type);
 
 /**
  * Scores a single strike.
  * Hitting even one protected bug voids the points for flies: only the penalties remain.
+ * `hurt` is the number of bugs that were hit but survived. They bring no points yet, but they count as flies
+ * for the multiplier and the streaks. `flies` in the result is the number of bugs that were swatted.
  */
-export function scoreStrike(hits) {
+export function scoreStrike(hits, hurt = 0) {
   const flies = hits.filter((b) => !isProtected(b.type));
   const guarded = hits.filter((b) => isProtected(b.type));
   const sum = (list) => list.reduce((acc, b) => acc + POINTS[b.type][b.size], 0);
 
   if (guarded.length > 0) {
-    return { kind: 'penalty', points: sum(guarded), multiplier: 1, flies: flies.length, guarded: guarded.length };
+    return { kind: 'penalty', points: sum(guarded), multiplier: 1, flies: flies.length, guarded: guarded.length, bonusSeconds: 0 };
   }
-  if (flies.length === 0) {
-    return { kind: 'miss', points: 0, multiplier: 1, flies: 0, guarded: 0 };
+  const caught = flies.length + hurt;
+  if (caught === 0) {
+    return { kind: 'miss', points: 0, multiplier: 1, flies: 0, guarded: 0, bonusSeconds: 0 };
   }
-  const multiplier = Math.min(flies.length, MAX_MULTIPLIER);
+  const multiplier = Math.min(caught, MAX_MULTIPLIER);
   return {
-    kind: flies.length > 1 ? 'multi' : 'single',
+    kind: caught > 1 ? 'multi' : hurt ? 'hurt' : 'single',
     points: sum(flies) * multiplier,
     multiplier,
     flies: flies.length,
     guarded: 0,
+    bonusSeconds: flies.filter((b) => b.type === 'clock').length * CLOCK_SECONDS,
   };
 }
 
@@ -34,7 +39,7 @@ export function scoreStrike(hits) {
 export const comboBonus = (combos) => COMBO_BONUS_SECONDS[Math.min(combos, COMBO_BONUS_SECONDS.length - 1)];
 
 /**
- * Streak of multi-hits. Any other strike (miss, single fly, penalty) resets it.
+ * Streak of multi-hits. Any other strike (miss, a single bug, penalty) resets it.
  * `combos` is the number of combos already made in this round.
  */
 export function advanceCombo(streak, strikeKind, combos) {
@@ -45,7 +50,7 @@ export function advanceCombo(streak, strikeKind, combos) {
     : { streak: next, bonusSeconds: 0 };
 }
 
-/** Strikes in a row that hit no fly. Swatting only a protected bug counts as a miss too. */
+/** Strikes in a row that hit no fly. Swatting only a protected bug counts as a miss too, hurting a horsefly does not. */
 export function advanceMisses(misses, fliesHit) {
   if (fliesHit > 0) return { misses: 0, penaltySeconds: 0 };
   const next = misses + 1;

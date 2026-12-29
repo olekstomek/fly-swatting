@@ -87,3 +87,17 @@ test('a game is worth saving after any strike or finished round', () => {
   // Between rounds the strike counter is already back at zero.
   assert.equal(worthSaving({ results: [{ points: 5000 }], stats: { strikes: 0 } }), true);
 });
+
+test('a clock fly adds 5 s, unless a protected bug was hit too', () => {
+  assert.equal(scoreStrike([bug('clock', 'M'), bug('fly', 'S')]).bonusSeconds, 5);
+  assert.equal(scoreStrike([bug('clock', 'M'), bug('bee', 'S')]).bonusSeconds, 0);
+  assert.equal(scoreStrike([bug('fly', 'S')]).bonusSeconds, 0);
+});
+
+test('a horsefly that survives brings no points, but counts as a fly in the strike', () => {
+  const alone = scoreStrike([], 1);
+  assert.deepEqual([alone.kind, alone.points, alone.flies], ['hurt', 0, 0]);
+  const withFly = scoreStrike([bug('fly', 'M')], 1);
+  assert.deepEqual([withFly.kind, withFly.points, withFly.flies], ['multi', 40, 1]);
+  assert.equal(scoreStrike([bug('wasp', 'S')], 1).kind, 'penalty');
+});

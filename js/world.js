@@ -1,15 +1,18 @@
 // Bug simulation: walking, flying, landing, startling and hits.
 // It never touches the DOM, so it runs in Node too (tests/world.test.js).
-import { SIZES } from './config.js';
+import { HITS_NEEDED, POINTS, SIZES, SPECIAL_EVERY, STAY } from './config.js';
 import { isProtected } from './rules.js';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const angleDiff = (a, b) => ((((a - b) % TAU) + TAU * 1.5) % TAU) - Math.PI;
 
-// How each species moves.
+// How each species moves. The skittish ones flee from strikes and from a hovering swatter.
 const MOVES = {
-  fly: { walk: 1, air: 1, turn: 7, jitter: 5.5, idle: [0.25, 1.3], airTime: [0.8, 2.6] },
+  fly: { walk: 1, air: 1, turn: 7, jitter: 5.5, idle: [0.25, 1.3], airTime: [0.8, 2.6], skittish: true },
+  gold: { walk: 1.7, air: 1.3, turn: 9, jitter: 6, idle: [0.3, 0.9], airTime: [0.6, 1.4], skittish: true },
+  clock: { walk: 1.2, air: 1.1, turn: 7, jitter: 5, idle: [0.3, 1.1], airTime: [0.7, 1.8], skittish: true },
+  horsefly: { walk: 0.8, air: 1.1, turn: 5, jitter: 4, idle: [0.5, 1.6], airTime: [0.8, 2] },
   wasp: { walk: 0.8, air: 1.05, turn: 9, jitter: 9, idle: [0.2, 0.8], airTime: [1.5, 4] },
   bee: { walk: 0.55, air: 0.7, turn: 4, jitter: 3, idle: [0.6, 1.8], airTime: [1.5, 3.5] },
   ladybug: { walk: 0.5, air: 0.6, turn: 3, jitter: 1.5, idle: [0.5, 2], airTime: [1, 2] },
@@ -23,6 +26,7 @@ export class World {
     this.rng = rng;
     this.bugs = [];
     this.pending = []; // bugs waiting to fly in
+    this.specialIn = this.range(...SPECIAL_EVERY);
     this.nextId = 1;
     this.hoverTime = 0;
     this.tempo = 1;
@@ -55,23 +59,26 @@ export class World {
   range(a, b) { return a + (b - a) * this.rng(); }
   pick(list) { return list[Math.floor(this.rng() * list.length)]; }
 
-  pickSize() {
+  pickSize(type) {
+    const sizes = Object.keys(POINTS[type]);
+    if (sizes.length === 1) return sizes[0];
     let roll = this.rng();
-    for (const [key, s] of Object.entries(SIZES)) {
-      if ((roll -= s.weight) <= 0) return key;
+    for (const key of sizes) {
+      if ((roll -= SIZES[key].weight) <= 0) return key;
     }
     return 'M';
   }
 
   spawn(type, initial = false) {
     const { w, h, top } = this.bounds;
-    const size = this.pickSize();
+    const size = this.pickSize(type);
     const r = SIZES[size].r * this.u;
     const bug = {
       id: this.nextId++, type, size, r,
       heading: this.range(0, TAU),
       speed: 0, z: 0, phase: this.range(0, 10), wing: this.range(0, 10),
       state: 'walk', timer: this.range(0.5, 4), target: null, panic: false,
+      hitsLeft: HITS_NEEDED[type] ?? 1, stay: STAY[type] ?? Infinity,
       variant: this.rng(), x: 0, y: 0,
     };
     if (initial && this.rng() < 0.6) {
@@ -87,6 +94,12 @@ export class World {
     }
     this.bugs.push(bug);
     return bug;
+  }
+
+  /** Sends in a special bug that is not on screen yet. Returns it, or null when they are all here. */
+  spawnSpecial() {
+    const absent = this.round.specials.filter((type) => !this.bugs.some((b) => b.type === type));
+    return absent.length ? this.spawn(this.pick(absent)) : null;
   }
 
   /** Where a bug feels like going next. Flies are drawn to food and to each other. */
@@ -121,13 +134,13 @@ export class World {
     bug.target = null;
   }
 
-  /** Flies close to a strike take off for a random time. */
+  /** Skittish bugs close to a strike take off for a random time. */
   startle(x, y) {
     const reach = this.round.startle * this.u;
     if (!reach) return 0;
     let count = 0;
     for (const b of this.bugs) {
-      if (b.type !== 'fly' || Math.hypot(b.x - x, b.y - y) > reach) continue;
+      if (!MOVES[b.type].skittish || Math.hypot(b.x - x, b.y - y) > reach) continue;
       this.takeOff(b, this.range(1.2, 4.5), true);
       b.heading = Math.atan2(b.y - y, b.x - x) + this.range(-0.5, 0.5);
       b.speed = this.round.air * this.u * 1.6;
@@ -136,29 +149,61 @@ export class World {
     return count;
   }
 
-  /** A strike: removes the hit bugs from the world, returns them and the number of startled flies. */
+  /**
+   * A strike: removes the swatted bugs (`hits`) from the world. Bugs that need another strike stay in it (`hurt`),
+   * but it knocks them off the ground. Also returns the number of startled flies.
+   */
   strike(x, y, head) {
-    const hits = this.bugs.filter((b) => isUnderSwatter(b, x, y, head));
+    const under = this.bugs.filter((b) => isUnderSwatter(b, x, y, head));
+    for (const b of under) b.hitsLeft--;
+    const hits = under.filter((b) => b.hitsLeft <= 0);
+    const hurt = under.filter((b) => b.hitsLeft > 0);
+    for (const b of hurt) {
+      this.takeOff(b, this.range(0.7, 1.4), true);
+      b.speed = this.round.air * this.u;
+    }
     if (hits.length) {
       this.bugs = this.bugs.filter((b) => !hits.includes(b));
       for (const b of hits) {
+        if (!(b.type in this.round.count)) continue; // special bugs come back on their own schedule
         this.pending.push({ type: b.type, in: this.range(0.3, isProtected(b.type) ? 4 : 1.4) });
       }
     }
-    return { hits, startled: this.startle(x, y) };
+    return { hits, hurt, startled: this.startle(x, y) };
   }
 
+  /** Returns the special bug that has just arrived, if any. */
   update(dt, pointer = null) {
+    let arrived = null;
+    if ((this.specialIn -= dt) <= 0) {
+      this.specialIn = this.range(...SPECIAL_EVERY);
+      arrived = this.spawnSpecial();
+    }
     for (const p of this.pending) p.in -= dt;
     for (const p of this.pending.filter((p) => p.in <= 0)) this.spawn(p.type);
     this.pending = this.pending.filter((p) => p.in > 0);
 
     this.updateNerves(dt, pointer);
     for (const b of this.bugs) {
-      if (b.state === 'air') this.updateAir(b, dt);
+      if ((b.stay -= dt) <= 0) this.leave(b, dt);
+      else if (b.state === 'air') this.updateAir(b, dt);
       else this.updateGround(b, dt);
     }
+    this.bugs = this.bugs.filter((b) => !b.gone);
     this.separate(dt);
+    return arrived;
+  }
+
+  /** A special bug whose time is up flies straight off the nearest side and does not come back. */
+  leave(b, dt) {
+    const { w } = this.bounds;
+    if (b.state !== 'air') this.takeOff(b, Infinity);
+    b.wing += dt * 60;
+    b.z = Math.min(1, b.z + dt * 6);
+    b.speed = this.round.air * MOVES[b.type].air * this.u;
+    b.heading = b.x < w / 2 ? Math.PI : 0;
+    b.x += Math.cos(b.heading) * b.speed * dt;
+    b.gone = b.x < -b.r * 3 || b.x > w + b.r * 3;
   }
 
   /** From round 4: a swatter hovering in one place for too long scares the flies below it. */
@@ -170,7 +215,7 @@ export class World {
     this.lastPointer = { x: pointer.x, y: pointer.y };
     if (this.hoverTime < 0.7) return;
     for (const b of this.bugs) {
-      if (b.type !== 'fly' || b.state === 'air') continue;
+      if (!MOVES[b.type].skittish || b.state === 'air') continue;
       if (Math.hypot(b.x - pointer.x, b.y - pointer.y) > 110 * this.u) continue;
       if (this.rng() < this.round.nerves * dt * 2) this.takeOff(b, this.range(0.8, 2.2), true);
     }
