@@ -39,6 +39,7 @@ export const IDLE_WARNING = 3; // the last seconds before the idle penalty are c
 export const DURATION = { min: 30, max: 120, step: 15, default: 60 };
 export const COMBO_TEMPO = 1.12; // bugs speed up after each combo in the round
 export const STRIKE_COOLDOWN = 0.2;
+export const COUNTDOWN_STEP = 0.4; // seconds per number in the 3, 2, 1 before a round
 
 // gather: 0..1, how keenly bugs cluster around food and each other (higher = easier multi-hits)
 // startle: scare radius of a strike, nerves: how readily flies flee a hovering swatter

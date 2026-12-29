@@ -1,5 +1,5 @@
 import {
-  COMBO_TEMPO, DURATION, MENU_ROUND, POINTS, ROUNDS, STRIKE_COOLDOWN,
+  COMBO_TEMPO, COUNTDOWN_STEP, DURATION, MENU_ROUND, POINTS, ROUNDS, STRIKE_COOLDOWN,
 } from './config.js';
 import { MESSAGES, detectLanguage } from './i18n.js';
 import { advanceCombo, advanceIdle, advanceMisses, comboBonus, isProtected, scoreStrike, worthSaving } from './rules.js';
@@ -132,23 +132,26 @@ function prepareRound() {
 function beginCountdown() {
   setScreen('count');
   countdown = 3;
+  showCount(3);
+}
+
+function showCount(n) {
   sound.count(false);
-  fx.word('3', view.w / 2, view.h / 2, { size: 190, life: 0.9, rise: 0, tilt: 0 });
+  fx.unword('count'); // at a low frame rate the previous number may still be fading out
+  fx.word(String(n), view.w / 2, view.h / 2, { size: 190, life: COUNTDOWN_STEP * 0.95, rise: 0, tilt: 0, tag: 'count' });
 }
 
 function tickCountdown(dt) {
   const before = Math.ceil(countdown);
-  countdown -= dt;
+  countdown -= dt / COUNTDOWN_STEP;
   const now = Math.ceil(countdown);
   if (now === before) return;
   if (now <= 0) {
     setScreen('play');
     sound.count(true);
+    fx.unword('count');
     fx.word(t().startWord, view.w / 2, view.h / 2, { size: 150, life: 0.8, rise: 0, color: '#ffd45c' });
-  } else {
-    sound.count(false);
-    fx.word(String(now), view.w / 2, view.h / 2, { size: 190, life: 0.9, rise: 0, tilt: 0 });
-  }
+  } else showCount(now);
 }
 
 function tickTime(dt) {

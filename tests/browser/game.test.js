@@ -94,6 +94,25 @@ describe('the game in Chrome', { concurrency: 4 }, () => {
     assert.equal((await ranking(page)).length, 1);
   });
 
+  test('the countdown shows 3, 2, 1 in a bit over a second', async (t) => {
+    const page = await open(t);
+    await page.evaluate(() => {
+      window.counts = [];
+      const { fx } = window.klap;
+      const word = fx.word.bind(fx);
+      fx.word = (text, ...rest) => {
+        window.counts.push({ text, onScreen: fx.texts.map((w) => w.text), at: performance.now() });
+        word(text, ...rest);
+      };
+    });
+    await start(page);
+    const counts = (await page.evaluate(() => window.counts)).slice(0, 4);
+    assert.deepEqual(counts.map((c) => c.text), ['3', '2', '1', 'SWAT!']);
+    assert.ok(counts.every((c) => c.onScreen.length === 0), 'the numbers do not overlap');
+    // A slow machine can only make it longer, because the game clock never runs ahead of real time.
+    assert.ok(counts[3].at - counts[0].at > 1000);
+  });
+
   test('a game restored by the Back button can still be finished', async (t) => {
     const page = await open(t);
     await page.evaluate(() => { window.samePage = true; });
