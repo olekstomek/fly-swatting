@@ -309,6 +309,36 @@ describe('the game in Chrome', { concurrency: 4 }, () => {
     assert.deepEqual([(await state()).score, (await state()).specials], [200, 3]);
   });
 
+  test('a clock fly that completes a combo announces both bonuses', async (t) => {
+    const page = await open(t);
+    await start(page);
+    await only(page, 'clock', 'M', 600, 400);
+    await page.evaluate(() => {
+      const { game, world } = window.klap;
+      game.streak = 2;
+      Object.assign(world.spawn('fly'), { x: 610, y: 410, z: 0, state: 'idle', timer: 99 });
+    });
+    await page.mouse.click(600, 400);
+    assert.equal(await page.textContent('#announcer'), 'Clock fly, plus 5 seconds. Combo, plus 15 seconds');
+  });
+
+  test('the price list fits its label on the smallest phones', async (t) => {
+    for (const locale of ['en-US', 'pl-PL']) {
+      const page = await open(t, { ...PHONE, locale });
+      for (const width of [320, 340, 360, 374, 375]) {
+        await page.setViewportSize({ width, height: 700 });
+        const spare = await page.evaluate(() => {
+          const table = document.querySelector('.prices');
+          const label = table.parentElement;
+          const { paddingRight, borderRightWidth } = getComputedStyle(label);
+          const inner = label.getBoundingClientRect().right - parseFloat(paddingRight) - parseFloat(borderRightWidth);
+          return inner - table.getBoundingClientRect().right;
+        });
+        assert.ok(spare > -0.5, `${locale}, ${width} px: ${spare}`);
+      }
+    }
+  });
+
   test('the combo bonus in the HUD shrinks after every combo', async (t) => {
     const page = await open(t);
     await start(page);

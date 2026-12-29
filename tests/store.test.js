@@ -135,3 +135,17 @@ test('a game that was resumed and finished counts once, with its final score', (
   assert.equal(next.find('Ann').games, 1);
   assert.equal(next.find('Ann').bests[60].score, 200);
 });
+
+test('damaged parts of the saved data are left out and the rest is kept', () => {
+  const ann = { nick: 'Ann', games: 1, last: 1, bests: { 60: { score: 50, rounds: 5, at: 1 } } };
+  const open = (data) => createStore(memory([['klap.v2', JSON.stringify(data)]]));
+
+  const s = open({ players: { '@bob': null, '@ann': ann }, settings: null, lastNick: null, unfinished: null });
+  assert.deepEqual(s.ranking(60).map((p) => p.nick), ['Ann']);
+  assert.deepEqual([s.settings(), s.lastNick()], [{}, '']);
+
+  const none = open({ players: null, settings: { side: 'inside' } });
+  assert.deepEqual(none.ranking(60), []);
+  assert.deepEqual(none.settings(), { side: 'inside' });
+  assert.equal(none.saveResult('Ann', 10, 5, 60).record, true);
+});

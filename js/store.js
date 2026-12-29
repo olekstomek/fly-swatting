@@ -15,11 +15,17 @@ function fromOld(d) {
   return { ...empty(), players: Object.fromEntries(players), settings: d.settings ?? {}, lastNick: d.lastNick ?? '' };
 }
 
+/** Saved data with any missing or damaged parts left out, so that they cannot stop the game from starting. */
+function intact(d) {
+  const players = Object.entries(d.players ?? {}).filter(([, p]) => p?.bests);
+  return { players: Object.fromEntries(players), settings: d.settings ?? {}, lastNick: d.lastNick ?? '', unfinished: d.unfinished ?? {} };
+}
+
 export function createStore(storage) {
   const read = () => {
     try {
       const d = JSON.parse(storage.getItem(KEY));
-      if (d && typeof d === 'object') return { ...empty(), ...d };
+      if (d && typeof d === 'object') return intact(d);
       const old = JSON.parse(storage.getItem(OLD_KEY));
       if (old && typeof old === 'object') return fromOld(old);
     } catch { /* corrupted or unavailable data: start from scratch */ }

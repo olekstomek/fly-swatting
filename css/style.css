@@ -218,3 +218,10 @@ dialog .btn + .btn { margin-top: 14px; }
   .hud-time { gap: 8px; }
   #hudTime { min-width: 1.8em; }
 }
+/* The smallest phones: without this the last column of the price list sticks out of the label. */
+@media (max-width: 374px) {
+  #menu { padding-inline: 16px; }
+  .prices th + th, .prices td { padding-left: 5px; }
+  .prices tbody th { gap: 5px; }
+  .prices canvas { width: 30px; height: 25.5px; }
+}

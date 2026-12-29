@@ -350,11 +350,12 @@ function strike() {
   }
   if (hurt.length) sound.clang();
   if (startled) sound.scatter();
+  const said = []; // one strike can bring both bonuses, and the announcer reads only its last text
   if (res.bonusSeconds) {
     addTime(res.bonusSeconds);
     sound.bonusTime();
     fx.word(m.bonusTime(res.bonusSeconds), x, y + 62 * u, { size: 40, color: '#d9b8ff', life: 1.2, delay: 0.2, tilt: 0 });
-    $('announcer').textContent = m.clockSaid(res.bonusSeconds);
+    said.push(m.clockSaid(res.bonusSeconds));
   }
 
   if (combo.bonusSeconds) {
@@ -365,9 +366,10 @@ function strike() {
     fx.confetti(view.w, u);
     fx.word(m.combo, view.w / 2, view.h * 0.32, { size: 130, color: '#ffd45c', life: 1.5, rise: 20, tilt: -0.06, delay: 0.15 });
     fx.word(m.bonusTime(combo.bonusSeconds), view.w / 2, view.h * 0.32 + 105 * u, { size: 56, color: '#d6f08a', life: 1.5, rise: 20, tilt: -0.06, delay: 0.25 });
-    $('announcer').textContent = m.comboSaid(combo.bonusSeconds);
+    said.push(m.comboSaid(combo.bonusSeconds));
     flash($('hudCombo'));
   }
+  if (said.length) $('announcer').textContent = said.join('. ');
   if (missed.penaltySeconds) {
     loseTime(missed.penaltySeconds, m.lostSaid(missed.penaltySeconds));
     flash($('hudMiss'));
