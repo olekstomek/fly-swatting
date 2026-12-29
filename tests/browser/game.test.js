@@ -75,7 +75,8 @@ async function touch(page) {
     down: (x, y) => send('touchStart', [{ x, y }]),
     move: (x, y) => send('touchMove', [{ x, y }]),
     up: () => send('touchEnd', []),
-    async tap(x, y) { await this.down(x, y); await this.up(); },
+    /** Sends both events at once: waiting for a reply in between can take longer than a strike on a slow machine. */
+    tap(x, y) { return Promise.all([this.down(x, y), this.up()]); },
   };
 }
 
@@ -262,8 +263,7 @@ describe('the game in Chrome', { concurrency: 4 }, () => {
     assert.ok(await page.evaluate(() => window.klap.game.idle) > 0.05, 'moving the torch is still idling');
 
     await page.waitForTimeout(400);
-    await finger.tap(200, 400);
-    await finger.tap(204, 402);
+    await Promise.all([finger.tap(200, 400), finger.tap(204, 402)]);
     assert.equal(await strikes(page), 1);
   });
 
