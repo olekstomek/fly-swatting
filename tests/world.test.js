@@ -41,6 +41,24 @@ test('bugs walk and fly, stay on screen and keep finite positions', () => {
   });
 });
 
+test('no bug is lost off screen after the window changed its size, also when it was just landing', () => {
+  const portrait = { w: 412, h: 915, top: 76 };
+  const landscape = { w: 915, h: 412, top: 76 };
+  for (const [from, to] of [[portrait, landscape], [landscape, portrait]]) {
+    for (let seed = 1; seed <= 20; seed++) {
+      const w = new World(ROUNDS[5], from, { attractors, rng: seeded(seed) });
+      run(w, 5);
+      w.setBounds(to);
+      const missing = new Set(w.bugs.filter((b) => b.stay === Infinity));
+      for (let k = 0; k < 60 * 20 && missing.size; k++) {
+        w.update(1 / 60);
+        for (const b of missing) if (b.state !== 'air' && b.x > 0 && b.x < to.w && b.y > to.top && b.y < to.h) missing.delete(b);
+      }
+      assert.deepEqual([...missing].map((b) => b.type), [], `seed ${seed}`);
+    }
+  }
+});
+
 test('a hit bug leaves the world, so it cannot score twice, and a new one flies in', () => {
   const w = make(0);
   run(w, 3);

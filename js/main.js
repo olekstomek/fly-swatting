@@ -25,6 +25,7 @@ const signed = (n) => (n > 0 ? `+${n}` : fmt(n));
 
 const FONT = '"Dela Gothic One", "Arial Black", sans-serif';
 const HUD_HEIGHT = 76;
+const REPAINT_DELAY = 120; // ms without another change of the window size
 
 const canvas = $('stage');
 const ctx = canvas.getContext('2d', { alpha: false });
@@ -60,6 +61,8 @@ let screen = 'menu';
 let round = MENU_ROUND;
 let world = null;
 let background = null;
+let backgroundStale = true; // render() paints it again
+let repaintTimer = 0;
 let game = null;
 let countdown = 0;
 let endTimer = 0;
@@ -88,13 +91,22 @@ function resize() {
     d.x *= view.w / (old.w || view.w);
     d.y *= view.h / (old.h || view.h);
   }
-  paintBackground();
+  // Painting takes a few frames' time, so while a window is being dragged the old picture is just stretched.
+  clearTimeout(repaintTimer);
+  repaintTimer = setTimeout(repaintBackground, REPAINT_DELAY);
   world?.setBounds(boundsFor());
 }
 
 const boundsFor = () => ({ w: view.w, h: view.h, top: round === MENU_ROUND ? 0 : HUD_HEIGHT });
 
+/** Asks for a new background. However many times it is called, the picture is painted once, in the next frame. */
+function repaintBackground() {
+  clearTimeout(repaintTimer);
+  backgroundStale = true;
+}
+
 function paintBackground() {
+  backgroundStale = false;
   background = document.createElement('canvas');
   background.width = canvas.width;
   background.height = canvas.height;
@@ -107,7 +119,7 @@ function loadRound(next) {
   round = next;
   world = new World(round, boundsFor(), { attractors: SCENES[round.scene].attractors });
   fx.clear();
-  paintBackground();
+  repaintBackground();
   document.documentElement.style.setProperty('--accent', round.color);
 }
 
@@ -546,6 +558,7 @@ function render() {
   const inside = settings.side === 'inside' && screen !== 'menu';
   const cfg = currentSwatter();
 
+  if (backgroundStale) paintBackground();
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.drawImage(background, 0, 0, w, h);
   if (fx.shake > 0) {
@@ -875,7 +888,7 @@ function setLanguage(language) {
   }));
   $('quickRound').value = settings.quickRound;
   setSeconds(settings.seconds);
-  paintBackground();
+  repaintBackground();
 }
 document.querySelectorAll('[data-language]').forEach((b) => b.addEventListener('click', () => {
   setLanguage(b.dataset.language);
@@ -942,7 +955,7 @@ Promise.all([
   document.fonts.load(`40px ${FONT}`, 'SWATŁĄ0'),
   document.fonts.load('700 16px "Barlow Semi Condensed"', 'DŻEMA'),
   document.fonts.load('500 16px "Barlow Semi Condensed"', 'ąłA'),
-]).then(paintBackground).catch(() => {});
+]).then(repaintBackground).catch(() => {});
 
 // Game state for the console and browser tests, only with ?debug in the address.
 if (new URLSearchParams(location.search).has('debug')) {

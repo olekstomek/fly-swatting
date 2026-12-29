@@ -268,6 +268,46 @@ describe('the game in Chrome', { concurrency: 4 }, () => {
     assert.ok(Math.abs(drawn - shown) < 0.02, `${drawn} vs ${shown}`);
   });
 
+  test('the background is painted once after a series of window size changes', async (t) => {
+    const page = await open(t);
+    await page.evaluate(async () => {
+      const { SCENES } = await import('/js/scenes.js');
+      const { paint } = SCENES.kitchen;
+      window.painted = [];
+      SCENES.kitchen.paint = (c, w, h, ...rest) => { window.painted.push([w, h]); paint(c, w, h, ...rest); };
+    });
+    await page.evaluate(() => document.fonts.ready);
+    await page.waitForTimeout(300); // the repaint after the fonts have loaded
+    await page.evaluate(() => { window.painted = []; });
+    // The events alone: real resizes from here could be further apart than the delay on a slow machine.
+    await page.evaluate(() => { for (let k = 0; k < 10; k++) window.dispatchEvent(new Event('resize')); });
+    await page.waitForFunction(() => window.painted.length > 0);
+    await page.waitForTimeout(300);
+    assert.deepEqual(await page.evaluate(() => window.painted), [[1366, 768]]);
+    await page.setViewportSize({ width: 900, height: 700 });
+    await page.waitForFunction(() => window.painted.at(-1).join() === '900,700');
+  });
+
+  test('a second tab does not end a game that goes on in the first one', async (t) => {
+    const page = await open(t);
+    await start(page);
+    await page.evaluate(() => {
+      window.klap.game.score = 900;
+      window.klap.game.stats.strikes = 1;
+      window.dispatchEvent(new Event('pagehide')); // what a hidden tab does too
+    });
+    const other = await page.context().newPage();
+    await other.goto(`${site}/?debug`);
+    assert.deepEqual(await ranking(other), [['Ann', 900]]);
+    await page.evaluate(() => { window.klap.game.score = 700; });
+    await page.bringToFront();
+    if (await page.evaluate(() => window.klap.screen === 'play')) await page.click('#pauseBtn');
+    await page.click('#pause [value=quit]');
+    await other.reload();
+    assert.deepEqual(await ranking(other), [['Ann', 700]]);
+    assert.equal(await other.evaluate(() => window.klap.store.find('Ann').games), 1);
+  });
+
   test('at night a finger moves the torch and only a double tap strikes', async (t) => {
     const page = await open(t, PHONE);
     await start(page);

@@ -136,6 +136,52 @@ test('a game that was resumed and finished counts once, with its final score', (
   assert.equal(next.find('Ann').bests[60].score, 200);
 });
 
+test('a game going on in another tab counts once, with its final score', () => {
+  const mem = memory();
+  const playing = createStore(mem);
+  playing.saveUnfinished('g1', { nick: 'Ann', score: 900, rounds: 2, board: 'full-60' }); // its tab was hidden
+  const other = createStore(mem);
+  assert.deepEqual([other.find('Ann').games, other.ranking('full-60')[0].score, other.lastNick()], [1, 900, 'Ann']);
+  other.saveSettings({ muted: true });
+
+  playing.dropUnfinished('g1');
+  assert.equal(playing.saveResult('Ann', 700, 6, 'full-60').record, true);
+  for (const s of [playing, createStore(mem)]) {
+    assert.equal(s.find('Ann').games, 1);
+    assert.equal(s.find('Ann').bests['full-60'].score, 700);
+  }
+});
+
+test('a result under an unfinished one is not a record, but it stays when that game ends lower', () => {
+  const mem = memory();
+  const playing = createStore(mem);
+  playing.saveUnfinished('g1', { nick: 'Ann', score: 900, rounds: 2, board: 'full-60' });
+  const other = createStore(mem);
+  assert.equal(other.saveResult('Ann', 500, 6, 'full-60').record, false);
+  playing.dropUnfinished('g1');
+  playing.saveResult('Ann', 100, 6, 'full-60');
+  assert.equal(playing.find('Ann').games, 2);
+  assert.equal(playing.find('Ann').bests['full-60'].score, 500);
+});
+
+test('an unfinished game becomes a result for good after a week', () => {
+  const mem = memory();
+  const day = 86400000;
+  const s = createStore(mem);
+  s.saveUnfinished('new', { nick: 'Ann', score: 300, rounds: 1, board: 'full-60' }, Date.now() - 6 * day);
+  s.saveUnfinished('old', { nick: 'Ann', score: 500, rounds: 2, board: 'full-60' }, Date.now() - 8 * day);
+  const next = createStore(mem);
+  assert.deepEqual(Object.keys(JSON.parse(mem.getItem('klap.v2')).unfinished), ['new']);
+  assert.equal(next.find('Ann').games, 2);
+  assert.equal(next.find('Ann').bests['full-60'].score, 500);
+});
+
+test('damaged unfinished games do not stop the game from starting', () => {
+  const g1 = { nick: 'Ann', score: 500, rounds: 2, board: 'full-60', at: 1 };
+  const s = createStore(memory([['klap.v2', JSON.stringify({ unfinished: { a: null, b: 7, c: { nick: 'Bob' }, g1 } })]]));
+  assert.deepEqual(s.ranking('full-60').map((p) => p.nick), ['Ann']);
+});
+
 test('damaged parts of the saved data are left out and the rest is kept', () => {
   const ann = { nick: 'Ann', games: 1, last: 1, bests: { 60: { score: 50, rounds: 5, at: 1 } } };
   const open = (data) => createStore(memory([['klap.v2', JSON.stringify(data)]]));

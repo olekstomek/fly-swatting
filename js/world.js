@@ -62,7 +62,9 @@ export class World {
       b.x *= bounds.w / old.w;
       b.y *= bounds.h / old.h;
       b.r = SIZES[b.size].r * this.u;
+      // Both were picked for the old size and may be off the new screen, where the bug would circle for good.
       b.target = null;
+      b.landing = null;
     }
     for (const thing of [this.parcel, this.honey]) {
       if (!thing) continue;
