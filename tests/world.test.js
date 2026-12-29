@@ -180,6 +180,31 @@ test('honey traps flies, but not the protected bugs, and lets them go when it dr
   assert.ok(!w.honey && w.bugs.every((b) => !b.stuck));
 });
 
+test('a strike that opens honey does not scare flies away from it', () => {
+  const w = make(3, 2);
+  run(w, 2);
+  parcel(w, 'honey');
+  const near = w.spawn('fly');
+  Object.assign(near, { x: 700 + head(w, 3).w, y: 400, z: 0, state: 'idle', timer: 9 });
+  assert.ok(w.strike(700, 400, head(w, 3)).startled > 0, 'the strike itself is as loud as any other');
+  assert.ok(!near.panic && near.timer < 1, 'it lands again soon');
+});
+
+test('flies called by the queen scatter in all directions and are not scared', () => {
+  const headings = [];
+  for (let seed = 1; seed <= 10; seed++) {
+    const w = new World({ ...ROUNDS[5], queenHits: 7 }, bounds, { attractors, rng: seeded(seed) });
+    const queen = w.bugs.find((b) => b.type === 'queen');
+    w.bugs = [queen];
+    Object.assign(queen, { x: 700, y: 400, z: 0, state: 'idle', timer: 9 });
+    assert.equal(w.strike(690, 390, head(w, 5)).called, 3);
+    const flies = w.bugs.filter((b) => b.called);
+    assert.ok(flies.every((b) => !b.panic));
+    headings.push(...flies.map((b) => b.heading));
+  }
+  assert.ok(Math.max(...headings) - Math.min(...headings) > Math.PI);
+});
+
 test('the electric swatter catches a flying bug with its edge', () => {
   const w = make(3);
   const hit = () => {

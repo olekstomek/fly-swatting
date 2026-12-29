@@ -402,8 +402,28 @@ describe('the game in Chrome', { concurrency: 4 }, () => {
     await page.mouse.click(600, 400);
     const { score, time } = await page.evaluate(() => window.klap.game);
     assert.equal(score, 500 + Math.ceil(time) * 10);
+    const words = await page.evaluate(() => window.klap.fx.texts.map((w) => w.text));
+    assert.deepEqual(words, ['THE QUEEN IS DOWN!', 'for the queen: +500', `time left: +${Math.ceil(time) * 10}`]);
     await page.waitForSelector('#final[open]');
     assert.match(await page.textContent('#finalRounds'), /The queendefeated/);
+  });
+
+  test('a wasp under the last strike costs its own points, not those for the queen', async (t) => {
+    const page = await open(t);
+    await page.check('[name=mode][value=quick]', { force: true });
+    await page.selectOption('#quickRound', 'dump');
+    await start(page);
+    await only(page, 'queen', 'XL', 600, 400);
+    await page.evaluate(() => {
+      const { world } = window.klap;
+      world.bugs[0].hitsLeft = 1;
+      Object.assign(world.spawn('wasp'), { size: 'S', x: 610, y: 410, z: 0, state: 'idle', timer: 99 });
+    });
+    await page.mouse.click(600, 400);
+    const { score, time } = await page.evaluate(() => window.klap.game);
+    assert.equal(score, 480 + Math.ceil(time) * 10);
+    const said = await page.textContent('#announcer');
+    assert.match(said, /for the queen: \+500\. other bugs: \u221220\. time left/);
   });
 
   test('when the time runs out the queen gets away', async (t) => {

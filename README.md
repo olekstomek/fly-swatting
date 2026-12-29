@@ -52,7 +52,7 @@ round), the daily challenge one for every day.
   - electric swatter (8 s): 30% bigger, and its edges catch flying bugs too;
   - spray (7 s): bugs move at less than half their speed.
 - The queen needs one strike for every 5 s of the round length, so 12 in a 60 s round. Every second strike she calls three
-  flies. Her fall gives 500 points and 10 more for every second left, and ends the round.
+  flies. Her fall gives 500 points, whatever else is under the swatter, and 10 more for every second left. It ends the round.
 - Several flies in one strike: the sum times the number of flies, up to ×5.
 - Hitting a protected bug: penalty only, flies from the same strike do not count. The score can go below zero.
 - Three strikes in a row with at least two flies each make a combo: bugs in that round speed up by 12% and you get extra time.

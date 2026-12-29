@@ -419,12 +419,13 @@ function strike() {
     out.classList.add('bump');
   }
   const queen = queenOf(hits);
-  if (queen) queenFell(queen);
+  if (queen) queenFell(queen, res);
 }
 
-/** The boss round ends at once, and the time left turns into points. */
-function queenFell(queen) {
+/** The boss round ends at once, and the time left turns into points. `strike` is the score of the last strike. */
+function queenFell(queen, strike) {
   const m = t();
+  const others = strike.points - strike.queen; // flies or protected bugs under the same strike
   const points = Math.ceil(game.time) * QUEEN_TIME_POINTS;
   game.stats.queen = true;
   game.stats.points += points;
@@ -438,8 +439,11 @@ function queenFell(queen) {
   fx.burst(queen.x, queen.y, view.u, ['#ffd45c', '#b04a94', '#fff3b0', '#c8321d'], 90, 1.6);
   fx.confetti(view.w, view.u);
   fx.word(m.queenFell, view.w / 2, view.h * 0.42, { size: 84, life: 2.8, rise: 0, tilt: -0.05, color: '#ffd45c', delay: 0.3 });
-  fx.word(m.queenTime(points), view.w / 2, view.h * 0.42 + 90 * view.u, { size: 46, life: 2.6, rise: 0, tilt: 0, color: '#d6f08a', delay: 0.5 });
-  $('announcer').textContent = m.queenSaid(points);
+  const lines = [m.queenPoints(signed(strike.queen)), ...(others ? [m.queenOthers(signed(others))] : []), m.queenTime(signed(points))];
+  lines.forEach((line, i) => {
+    fx.word(line, view.w / 2, view.h * 0.42 + (90 + i * 62) * view.u, { size: 46, life: 2.6, rise: 0, tilt: 0, color: '#d6f08a', delay: 0.5 });
+  });
+  $('announcer').textContent = [m.queenSaid, ...lines].join('. ');
 }
 
 function flash(node) {

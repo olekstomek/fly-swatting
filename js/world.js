@@ -189,8 +189,6 @@ export class World {
       this.takeOff(b, this.range(0.7, 1.4), b.type !== 'queen'); // the queen does not leave the screen
       b.speed = this.round.air * this.u;
     }
-    const queen = hurt.find((b) => b.type === 'queen');
-    const called = queen && queen.hitsLeft % QUEEN_CALLS.every === 0 ? this.callFlies(queen) : 0;
     if (hits.length) {
       this.bugs = this.bugs.filter((b) => !hits.includes(b));
       for (const b of hits) {
@@ -199,13 +197,17 @@ export class World {
         this.pending.push({ type: b.type, in: this.range(0.3, isProtected(b.type) ? 4 : 1.4) });
       }
     }
+    // Before the call and the parcel: the called flies are not scared, and honey lures even the ones that are.
+    const startled = this.startle(x, y);
+    const queen = hurt.find((b) => b.type === 'queen');
+    const called = queen && queen.hitsLeft % QUEEN_CALLS.every === 0 ? this.callFlies(queen) : 0;
     let opened = null;
     if (this.parcel && isUnderSwatter({ ...this.parcel, z: 0 }, x, y, head)) {
       opened = this.parcel.type;
       this.use(opened, this.parcel);
       this.parcel = null;
     }
-    return { hits, hurt, opened, called, startled: this.startle(x, y) };
+    return { hits, hurt, opened, called, startled };
   }
 
   callFlies(queen) {

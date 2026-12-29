@@ -100,8 +100,8 @@ export const MESSAGES = {
       horsefly: 'A horsefly takes two strikes.',
     },
     queen: 'Queen of the Flies', queenFell: 'THE QUEEN IS DOWN!',
-    queenSaid: (p) => `The queen is down. ${p} points for the time left.`,
-    queenTime: (p) => `time left: +${p}`,
+    queenSaid: 'The queen is down',
+    queenPoints: (p) => `for the queen: ${p}`, queenOthers: (p) => `other bugs: ${p}`, queenTime: (p) => `time left: ${p}`,
     upgrades: { honey: 'HONEY!', electric: 'POWER!', spray: 'PSSST!' },
     upgradeSaid: { honey: 'Honey: flies stick to it', electric: 'Electric swatter', spray: 'Spray: bugs are slower' },
     challenges: {
@@ -209,8 +209,8 @@ export const MESSAGES = {
       horsefly: 'Bąk pada dopiero po drugim klapnięciu.',
     },
     queen: 'Królowa Much', queenFell: 'KRÓLOWA PADŁA!',
-    queenSaid: (p) => `Królowa padła. ${p} ${pluralPl(p, 'punkt', 'punkty', 'punktów')} za pozostały czas.`,
-    queenTime: (p) => `zapas czasu: +${p}`,
+    queenSaid: 'Królowa padła',
+    queenPoints: (p) => `za Królową: ${p}`, queenOthers: (p) => `inne owady: ${p}`, queenTime: (p) => `zapas czasu: ${p}`,
     upgrades: { honey: 'MIÓD!', electric: 'PRĄD!', spray: 'PSSST!' },
     upgradeSaid: { honey: 'Miód: muchy się przyklejają', electric: 'Elektryczna klapka', spray: 'Spray: owady są wolniejsze' },
     challenges: {
