@@ -19,7 +19,9 @@ export const POINTS = {
 export const MAX_MULTIPLIER = 5;
 // this many multi-hits in a row...
 export const COMBO_LENGTH = 3;
-export const COMBO_BONUS_SECONDS = 15; // ...earn this many extra seconds
+// ...earn extra seconds. The bonus shrinks with every combo in the round and stays at the last value,
+// because a constant one let a good player keep a 60 s round going for over 6 minutes.
+export const COMBO_BONUS_SECONDS = [15, 10, 5, 3];
 // this many strikes in a row without hitting a fly...
 export const MISS_LIMIT = 3;
 export const TIME_PENALTY_SECONDS = 5; // ...cost this many seconds, and so does idling (idleLimit below)

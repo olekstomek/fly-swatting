@@ -30,12 +30,18 @@ export function scoreStrike(hits) {
   };
 }
 
-/** Streak of multi-hits. Any other strike (miss, single fly, penalty) resets it. */
-export function advanceCombo(streak, strikeKind) {
+/** Seconds for the next combo in a round that already had this many. */
+export const comboBonus = (combos) => COMBO_BONUS_SECONDS[Math.min(combos, COMBO_BONUS_SECONDS.length - 1)];
+
+/**
+ * Streak of multi-hits. Any other strike (miss, single fly, penalty) resets it.
+ * `combos` is the number of combos already made in this round.
+ */
+export function advanceCombo(streak, strikeKind, combos) {
   if (strikeKind !== 'multi') return { streak: 0, bonusSeconds: 0 };
   const next = streak + 1;
   return next >= COMBO_LENGTH
-    ? { streak: 0, bonusSeconds: COMBO_BONUS_SECONDS }
+    ? { streak: 0, bonusSeconds: comboBonus(combos) }
     : { streak: next, bonusSeconds: 0 };
 }
 

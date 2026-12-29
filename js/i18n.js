@@ -3,6 +3,7 @@
 import { COMBO_BONUS_SECONDS, COMBO_LENGTH, MAX_MULTIPLIER, MISS_LIMIT, ROUNDS, TIME_PENALTY_SECONDS } from './config.js';
 
 const MINUS = '\u2212';
+const [FIRST_BONUS, ...LATER_BONUSES] = COMBO_BONUS_SECONDS;
 const IDLE_LIMITS = ROUNDS.map((r) => r.idleLimit);
 const IDLE_RANGE = [Math.min(...IDLE_LIMITS), Math.max(...IDLE_LIMITS)];
 
@@ -12,6 +13,10 @@ export const pluralPl = (n, one, few, many) => {
   const h = n % 100;
   return n === 1 ? one : d >= 2 && d <= 4 && (h < 12 || h > 14) ? few : many;
 };
+
+const secondsPl = (n) => pluralPl(n, 'sekunda', 'sekundy', 'sekund');
+/** "+10, +5, +3": the bonuses after the first combo. */
+const laterBonuses = LATER_BONUSES.map((n) => `+${n}`).join(', ');
 
 export const MESSAGES = {
   en: {
@@ -36,14 +41,14 @@ export const MESSAGES = {
     bug: 'Bug', small: 'small', medium: 'medium', large: 'large',
     bugs: { fly: 'fly', ladybug: 'ladybug', wasp: 'wasp', bee: 'bee' },
     howMulti: `Several flies in one strike: their points times the number of flies (up to ×${MAX_MULTIPLIER}).`,
-    howCombo: `${COMBO_LENGTH} such strikes in a row make a combo: +${COMBO_BONUS_SECONDS} seconds.`,
+    howCombo: `${COMBO_LENGTH} such strikes in a row make a combo: +${FIRST_BONUS} seconds. Later ones in the same round give less: ${laterBonuses}.`,
     howMiss: `${MISS_LIMIT} strikes in a row without hitting a fly: ${MINUS}${TIME_PENALTY_SECONDS} seconds.`,
     howIdle: `No strike for too long (${IDLE_RANGE.join('\u2013')} s, depending on the round): ${MINUS}${TIME_PENALTY_SECONDS} seconds.`,
     howFlying: 'Only the middle of the swatter catches a flying bug.',
     keyClick: 'Left click', keyStrike: 'swat', keyPause: 'pause', keySide: 'swatter side', keySound: 'sound',
     stage: 'Game board: bugs walking across the screen',
     points: 'pts',
-    hudCombo: `Combo +${COMBO_BONUS_SECONDS} s`,
+    hudCombo: (s) => `Combo +${s} s`,
     hudMiss: `Misses ${MINUS}${TIME_PENALTY_SECONDS} s`,
     comboLabel: (n) => `Combo streak ${n} of ${COMBO_LENGTH}`,
     missLabel: (n) => `Misses in a row ${n} of ${MISS_LIMIT}`,
@@ -62,7 +67,7 @@ export const MESSAGES = {
     roundOver: (name) => `${name}: round over`,
     next: (name) => `Next: ${name}`, seeResult: 'See the result',
     statFlies: 'Flies swatted', statAccuracy: 'Accuracy', statNone: 'no strikes', statBest: 'Most flies at once',
-    statCombos: `Combos +${COMBO_BONUS_SECONDS} s`, statLost: `Time penalties ${MINUS}${TIME_PENALTY_SECONDS} s`,
+    statCombos: 'Combos', statLost: `Time penalties ${MINUS}${TIME_PENALTY_SECONDS} s`,
     statProtected: 'Protected bugs hit', statTotal: 'Total points',
     notSaved: 'The browser refused to save the score (private mode or no space left).',
     newRecord: (nick, rank) => `${nick}, that is your new best. You are number ${rank} in the ranking.`,
@@ -112,14 +117,14 @@ export const MESSAGES = {
     bug: 'Owad', small: 'mały', medium: 'średni', large: 'duży',
     bugs: { fly: 'mucha', ladybug: 'biedronka', wasp: 'osa', bee: 'pszczoła' },
     howMulti: `Kilka much jednym klapnięciem: suma punktów razy liczba much (do ×${MAX_MULTIPLIER}).`,
-    howCombo: `${COMBO_LENGTH} takie klapnięcia pod rząd to combo i +${COMBO_BONUS_SECONDS} sekund.`,
+    howCombo: `${COMBO_LENGTH} takie klapnięcia pod rząd to combo i +${FIRST_BONUS} ${secondsPl(FIRST_BONUS)}. Kolejne w tej samej rundzie dają mniej: ${laterBonuses}.`,
     howMiss: `${MISS_LIMIT} klapnięcia pod rząd bez trafionej muchy: ${MINUS}${TIME_PENALTY_SECONDS} sekund.`,
     howIdle: `Zbyt długo bez klapnięcia (${IDLE_RANGE.join('\u2013')} s, zależnie od rundy): ${MINUS}${TIME_PENALTY_SECONDS} sekund.`,
     howFlying: 'Lecącego owada trafisz tylko środkiem klapki.',
     keyClick: 'Lewy przycisk', keyStrike: 'klap', keyPause: 'pauza', keySide: 'strona klapki', keySound: 'dźwięk',
     stage: 'Plansza gry: owady chodzące po ekranie',
     points: 'pkt',
-    hudCombo: `Combo +${COMBO_BONUS_SECONDS} s`,
+    hudCombo: (s) => `Combo +${s} s`,
     hudMiss: `Pudła ${MINUS}${TIME_PENALTY_SECONDS} s`,
     comboLabel: (n) => `Seria combo ${n} z ${COMBO_LENGTH}`,
     missLabel: (n) => `Pudła pod rząd ${n} z ${MISS_LIMIT}`,
@@ -128,9 +133,9 @@ export const MESSAGES = {
     go: 'Do klapki!',
     pauseTitle: 'Pauza', pauseLead: 'Muchy grzecznie czekają.', resume: 'Gram dalej', quit: 'Zakończ i zapisz wynik',
     startWord: 'KLEP!', timeUp: 'KONIEC CZASU', combo: 'COMBO!',
-    bonusTime: (s) => `+${s} sekund`,
+    bonusTime: (s) => `+${s} ${secondsPl(s)}`,
     lostTime: (s) => `${MINUS}${s} sekund`,
-    comboSaid: (s) => `Combo, plus ${s} sekund`,
+    comboSaid: (s) => `Combo, plus ${s} ${secondsPl(s)}`,
     lostSaid: (s) => `${MISS_LIMIT} pudła pod rząd, minus ${s} sekund`,
     idleRule: (s) => `${s} ${pluralPl(s, 'sekunda', 'sekundy', 'sekund')} bez klapnięcia: ${MINUS}${TIME_PENALTY_SECONDS}\u00a0sekund.`,
     idleWarning: (s) => `KLEP! ${s}`, idleWord: 'Klapka śpi!',
@@ -138,7 +143,7 @@ export const MESSAGES = {
     roundOver: (name) => `${name}: koniec rundy`,
     next: (name) => `Dalej: ${name}`, seeResult: 'Zobacz wynik',
     statFlies: 'Klepnięte muchy', statAccuracy: 'Celność', statNone: 'brak klapnięć', statBest: 'Najwięcej much naraz',
-    statCombos: `Combo +${COMBO_BONUS_SECONDS} s`, statLost: `Kary czasu ${MINUS}${TIME_PENALTY_SECONDS} s`,
+    statCombos: 'Combo', statLost: `Kary czasu ${MINUS}${TIME_PENALTY_SECONDS} s`,
     statProtected: 'Trafione owady chronione', statTotal: 'Razem punktów',
     notSaved: 'Przeglądarka nie pozwoliła zapisać wyniku (tryb prywatny lub brak miejsca).',
     newRecord: (nick, rank) => `${nick}, to Twój nowy rekord. Miejsce ${rank} w rankingu.`,

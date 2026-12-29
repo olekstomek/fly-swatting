@@ -2,7 +2,7 @@ import {
   COMBO_TEMPO, DURATION, MENU_ROUND, POINTS, ROUNDS, STRIKE_COOLDOWN,
 } from './config.js';
 import { MESSAGES, detectLanguage } from './i18n.js';
-import { advanceCombo, advanceIdle, advanceMisses, scoreStrike, worthSaving } from './rules.js';
+import { advanceCombo, advanceIdle, advanceMisses, comboBonus, scoreStrike, worthSaving } from './rules.js';
 import { World, unitFor } from './world.js';
 import { drawBug, drawBugAt, drawBugShadow, drawEyeGlint } from './bugs-art.js';
 import { Swatter } from './swatter.js';
@@ -284,7 +284,7 @@ function strike() {
   const inside = settings.side === 'inside';
   const { hits, startled } = world.strike(x, y, Swatter.head(round.swatter, u, settings.side));
   const res = scoreStrike(hits);
-  const combo = advanceCombo(game.streak, res.kind);
+  const combo = advanceCombo(game.streak, res.kind, game.stats.combos);
   const missed = advanceMisses(game.misses, res.flies);
   const s = game.stats;
   const m = t();
@@ -366,6 +366,7 @@ let shownTime = null;
 function refreshHud(full = false) {
   $('hudScore').textContent = fmt(game.score);
   $('hudScore').classList.toggle('neg', game.score < 0);
+  $('hudComboLabel').textContent = t().hudCombo(comboBonus(game.stats.combos));
   showStreak($('hudCombo'), game.streak, t().comboLabel(game.streak));
   showStreak($('hudMiss'), game.misses, t().missLabel(game.misses));
   if (full) {

@@ -39,13 +39,22 @@ test('every round length has its own ranking', () => {
   assert.deepEqual(s.ranking(60), []);
 });
 
-test('scores from the first release are kept as 60 s results', () => {
-  const old = { players: { '@ola': { nick: 'Ola', best: 420, rounds: 5, at: 1, games: 3 } }, settings: { side: 'inside' }, lastNick: 'Ola' };
-  const s = createStore(memory([['klap.v1', JSON.stringify(old)]]));
-  assert.deepEqual(s.ranking(60).map((p) => [p.nick, p.score]), [['Ola', 420]]);
-  assert.equal(s.saveResult('ola', 100, 5, 60).record, false);
-  assert.equal(s.find('Ola').games, 4);
+test('the old ranking is left alone: players and settings move to the new one, scores do not', () => {
+  const players = {
+    '@ola': { nick: 'Ola', best: 420, rounds: 5, at: 1, games: 3 }, // the very first format
+    '@jan': { nick: 'Jan', games: 7, last: 2, bests: { 60: { score: 90000, rounds: 5, at: 2 } } },
+  };
+  const old = JSON.stringify({ players, settings: { side: 'inside' }, lastNick: 'Jan', unfinished: { g1: { nick: 'Jan', score: 80000, rounds: 1, seconds: 60, at: 3 } } });
+  const mem = memory([['klap.v1', old]]);
+  const s = createStore(mem);
+  assert.deepEqual(s.ranking(60), []);
   assert.equal(s.settings().side, 'inside');
+  assert.equal(s.lastNick(), 'Jan');
+  assert.equal(s.saveResult('jan', 100, 5, 60).record, true);
+  assert.equal(s.find('Jan').games, 8);
+  assert.equal(s.find('Ola').games, 3);
+  assert.equal(createStore(mem).find('Jan').bests[60].score, 100);
+  assert.equal(mem.getItem('klap.v1'), old);
 });
 
 test('data survives a page reload', () => {

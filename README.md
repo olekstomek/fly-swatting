@@ -34,7 +34,8 @@ The game itself has no dependencies; `playwright-core` is used only by the brows
 - A fly is worth 10, 20 or 30 points depending on its size.
 - Several flies in one strike: the sum times the number of flies, up to ×5.
 - Hitting a protected bug: penalty only, flies from the same strike do not count. The score can go below zero.
-- Three strikes in a row with at least two flies each: +15 s, and bugs in that round speed up by 12%.
+- Three strikes in a row with at least two flies each make a combo: bugs in that round speed up by 12% and you get extra time.
+  The first combo in a round gives +15 s, the second +10 s, the third +5 s and every later one +3 s.
   A miss, a single fly or hitting a protected bug breaks the streak. The time penalty for idling does not.
 - Three strikes in a row that hit no fly: −5 s. Swatting only a protected bug counts as a miss too.
 - No strike for too long: −5 s, and the count starts again. The limit is 10 s in the Kitchen, 8 s on the Desktop and in
@@ -54,7 +55,8 @@ On a touch screen a tap swats. At night a finger only moves the torch, and a dou
 - `js/scenes.js`, `js/bugs-art.js`, `js/swatter.js`, `js/fx.js`: drawing
 - `js/audio.js`: sound synthesis
 - `js/touch.js`: double tap for the night round
-- `js/store.js`: ranking and unfinished games in `localStorage` (key `klap.v1`)
+- `js/store.js`: ranking and unfinished games in `localStorage` (key `klap.v2`; `klap.v1` holds scores from
+  before the combo bonus started to shrink)
 - `js/main.js`: game flow, controls, menu
 
 Adding `?debug` to the address exposes the game state in the console as `window.klap`.
