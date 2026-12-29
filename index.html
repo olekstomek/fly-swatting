@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>KLAP! Gra w klepanie much</title>
+  <meta name="description" content="Pięć rund, jedna klapka i dużo much. Gra przeglądarkowa.">
+  <meta name="theme-color" content="#c8321d">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="preload" href="fonts/dela-gothic-one-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="css/style.css">
+  <script type="module" src="js/main.js"></script>
+</head>
+<body data-screen="menu">
+  <canvas id="stage" aria-label="Plansza gry: owady chodzące po ekranie"></canvas>
+
+  <header id="hud" hidden>
+    <div class="hud-score">
+      <span id="hudNick" class="hud-small"></span>
+      <span><output id="hudScore" class="hud-big">0</output> <span class="hud-unit">pkt</span></span>
+    </div>
+    <div class="hud-time">
+      <div class="match" id="match" aria-hidden="true"><i class="match-burnt"></i><i class="match-stick"></i><i class="match-head"></i><i class="match-flame"></i></div>
+      <output id="hudTime" class="hud-big">60</output>
+    </div>
+    <div class="hud-combo" id="hudCombo" role="img" aria-label="Seria 0 z 3">
+      <span class="hud-small">Combo +15 s</span>
+      <span class="pips"><i></i><i></i><i></i></span>
+    </div>
+    <div class="hud-round"><span class="hud-small" id="hudRoundNo"></span><span id="hudRoundName"></span></div>
+    <div class="hud-buttons">
+      <button type="button" class="chip" data-act="side" aria-label="Zmień stronę klapki">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M9 7 4 12l5 5M15 7l5 5-5 5"/></svg></button>
+      <button type="button" class="chip" data-act="mute" aria-pressed="false" aria-label="Wycisz dźwięk">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9z"/><path class="wave" d="M16.5 8.5a5 5 0 0 1 0 7M19 6a9 9 0 0 1 0 12"/><path class="cross" d="m16.5 9.5 5 5m0-5-5 5"/></svg></button>
+      <button type="button" class="chip" id="pauseBtn" aria-label="Pauza">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5v14M15 5v14"/></svg></button>
+    </div>
+  </header>
+
+  <main id="menu">
+    <section class="label label-hero" aria-labelledby="title">
+      <div class="label-art">
+        <canvas id="heroArt" aria-hidden="true"></canvas>
+        <h1 id="title">KLAP!</h1>
+      </div>
+      <p class="lead">Muchy obsiadły monitor. Masz klapkę, pięć rund i po minucie na każdą.</p>
+      <form id="startForm" novalidate>
+        <label for="nick">Twój nick</label>
+        <div class="nick-row">
+          <input id="nick" name="nick" maxlength="16" autocomplete="nickname" spellcheck="false" aria-describedby="nickHint">
+          <button class="btn" type="submit">Graj</button>
+        </div>
+        <p id="nickHint" class="hint" aria-live="polite">Pod tym nickiem zapiszemy Twój rekord.</p>
+        <fieldset class="side">
+          <legend>Klapka uderza</legend>
+          <label><input type="radio" name="side" value="front" checked><span>od Twojej strony</span></label>
+          <label><input type="radio" name="side" value="inside"><span>od środka monitora</span></label>
+        </fieldset>
+      </form>
+    </section>
+
+    <section class="label label-back" aria-labelledby="boardTitle">
+      <h2 id="boardTitle">Najlepsze klapki</h2>
+      <ol id="board"></ol>
+      <h2>Cennik</h2>
+      <table class="prices">
+        <thead><tr><th scope="col">Owad</th><th scope="col">mały</th><th scope="col">średni</th><th scope="col">duży</th></tr></thead>
+        <tbody id="prices"></tbody>
+      </table>
+      <ul class="howto">
+        <li>Kilka much jednym klapnięciem: suma punktów razy liczba much (do ×5).</li>
+        <li>Trzy takie klapnięcia pod rząd to combo i +15 sekund.</li>
+        <li>Lecącego owada trafisz tylko środkiem klapki.</li>
+      </ul>
+      <p class="keys"><span><kbd>Lewy przycisk</kbd> klap</span> <span><kbd>P</kbd> pauza</span> <span><kbd>M</kbd> strona klapki</span> <span><kbd>D</kbd> dźwięk</span></p>
+    </section>
+  </main>
+
+  <dialog id="intro" class="label" aria-labelledby="introTitle">
+    <form method="dialog">
+      <div class="label-art label-art-small"><canvas id="introArt" aria-hidden="true"></canvas><span id="introNo" class="round-no"></span></div>
+      <h1 id="introTitle"></h1>
+      <ul id="introRules" class="rules"></ul>
+      <button class="btn" value="go" autofocus>Do klapki!</button>
+    </form>
+  </dialog>
+
+  <dialog id="pause" class="label" aria-labelledby="pauseTitle">
+    <form method="dialog">
+      <h1 id="pauseTitle">Pauza</h1>
+      <p class="lead">Muchy grzecznie czekają.</p>
+      <button class="btn" value="resume" autofocus>Gram dalej</button>
+      <button class="btn btn-quiet" value="quit">Zakończ i zapisz wynik</button>
+    </form>
+  </dialog>
+
+  <dialog id="summary" class="label" aria-labelledby="summaryTitle">
+    <form method="dialog">
+      <h1 id="summaryTitle"></h1>
+      <p class="big-points"><span id="summaryPoints"></span></p>
+      <dl id="summaryStats" class="stats"></dl>
+      <button class="btn" value="next" autofocus id="summaryNext">Następna runda</button>
+    </form>
+  </dialog>
+
+  <dialog id="final" class="label" aria-labelledby="finalTitle">
+    <form method="dialog">
+      <h1 id="finalTitle"></h1>
+      <p class="big-points"><span id="finalPoints"></span></p>
+      <p id="finalNote" class="lead"></p>
+      <dl id="finalRounds" class="stats"></dl>
+      <button class="btn" value="again" autofocus>Jeszcze raz</button>
+      <button class="btn btn-quiet" value="menu">Menu i ranking</button>
+    </form>
+  </dialog>
+
+  <p id="announcer" class="sr-only" aria-live="polite"></p>
+  <noscript>Ta gra potrzebuje włączonego JavaScriptu.</noscript>
+</body>
+</html>
