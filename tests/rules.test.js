@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { advanceCombo, advanceMisses, scoreStrike } from '../js/rules.js';
+import { advanceCombo, advanceMisses, scoreStrike, worthSaving } from '../js/rules.js';
 
 const bug = (type, size) => ({ type, size });
 
@@ -53,4 +53,12 @@ test('three strikes in a row without a fly cost 5 s and restart the count', () =
 
 test('hitting any fly clears the misses', () => {
   assert.deepEqual(advanceMisses(2, 1), { misses: 0, penaltySeconds: 0 });
+});
+
+test('a game is worth saving after any strike or finished round', () => {
+  assert.equal(worthSaving(null), false);
+  assert.equal(worthSaving({ results: [], stats: { strikes: 0 } }), false);
+  assert.equal(worthSaving({ results: [], stats: { strikes: 1 } }), true);
+  // Between rounds the strike counter is already back at zero.
+  assert.equal(worthSaving({ results: [{ points: 5000 }], stats: { strikes: 0 } }), true);
 });

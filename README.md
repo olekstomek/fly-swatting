@@ -13,7 +13,11 @@ ES modules do not work from `file://`, so any static server will do:
 ```sh
 npm start        # http://localhost:8080
 npm test         # rules, score storage, translations and bug movement (Node 22+)
+
+npm install && npm run test:browser   # plays the real page in an installed Chrome
 ```
+
+The game itself has no dependencies; `playwright-core` is used only by the browser tests.
 
 ## Rules
 
@@ -36,6 +40,7 @@ npm test         # rules, score storage, translations and bug movement (Node 22+
 - Only the middle of the swatter catches a flying bug.
 
 Controls: left mouse button (or space) to swat, `P`/`Esc` pause, `M` swatter side, `S` sound.
+On a touch screen a tap swats. At night a finger only moves the torch, and a double tap swats.
 
 ## Where things are
 
@@ -45,7 +50,8 @@ Controls: left mouse button (or space) to swat, `P`/`Esc` pause, `M` swatter sid
 - `js/world.js`: bug movement, startling, hits
 - `js/scenes.js`, `js/bugs-art.js`, `js/swatter.js`, `js/fx.js`: drawing
 - `js/audio.js`: sound synthesis
-- `js/store.js`: ranking in `localStorage` (key `klap.v1`)
+- `js/touch.js`: double tap for the night round
+- `js/store.js`: ranking and unfinished games in `localStorage` (key `klap.v1`)
 - `js/main.js`: game flow, controls, menu
 
 Adding `?debug` to the address exposes the game state in the console as `window.klap`.

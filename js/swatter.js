@@ -10,6 +10,8 @@ export class Swatter {
 
   update(dt) { this.t = Math.min(1, this.t + dt / 0.26); }
 
+  get striking() { return this.t < 1; }
+
   /** 0 = raised, 1 = pressed against the screen */
   get press() {
     if (this.t >= 1) return 0;

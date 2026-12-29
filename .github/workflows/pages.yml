@@ -18,6 +18,8 @@ jobs:
         with:
           node-version: 22
       - run: npm test
+      - run: npm ci
+      - run: npm run test:browser # in the Chrome that comes with the runner
 
   # Deployment is skipped while the repository is private.
   deploy:

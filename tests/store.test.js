@@ -77,3 +77,52 @@ test('the player list is capped by dropping the one idle the longest', () => {
   assert.equal(s.ranking(60).length, 100);
   assert.equal(s.find('p0'), null);
 });
+
+test('changing a setting keeps the results saved by another tab', () => {
+  const mem = memory();
+  const [a, b] = [createStore(mem), createStore(mem)];
+  a.saveResult('Ann', 900, 5, 60);
+  b.saveSettings({ language: 'pl' });
+  assert.equal(createStore(mem).find('Ann').bests[60].score, 900);
+  assert.equal(createStore(mem).settings().language, 'pl');
+});
+
+test('saving a result keeps the settings changed in another tab', () => {
+  const mem = memory();
+  const [a, b] = [createStore(mem), createStore(mem)];
+  b.saveSettings({ muted: true });
+  a.saveResult('Ann', 900, 5, 60);
+  assert.equal(createStore(mem).settings().muted, true);
+});
+
+test('blocked storage still keeps the ranking until the page is closed', () => {
+  const s = createStore({ getItem: () => null, setItem: () => { throw new Error('blocked'); } });
+  s.saveResult('Ann', 900, 5, 60);
+  assert.equal(s.saveSettings({ seconds: 60 }), false);
+  s.saveResult('Bob', 100, 5, 60);
+  assert.deepEqual(s.ranking(60).map((p) => p.nick), ['Ann', 'Bob']);
+});
+
+test('an abandoned game becomes a result on the next visit, once', () => {
+  const mem = memory();
+  const s = createStore(mem);
+  s.saveUnfinished('g1', { nick: 'Ann', score: 300, rounds: 1, seconds: 60 });
+  s.saveUnfinished('g1', { nick: 'Ann', score: 500, rounds: 2, seconds: 60 });
+  assert.equal(s.find('Ann'), null);
+  for (let visit = 0; visit < 2; visit++) {
+    const next = createStore(mem);
+    assert.equal(next.find('Ann').bests[60].score, 500);
+    assert.equal(next.find('Ann').games, 1);
+  }
+});
+
+test('a game that was resumed and finished counts once, with its final score', () => {
+  const mem = memory();
+  const s = createStore(mem);
+  s.saveUnfinished('g1', { nick: 'Ann', score: 500, rounds: 2, seconds: 60 });
+  s.dropUnfinished('g1');
+  assert.equal(s.saveResult('Ann', 200, 5, 60).record, true);
+  const next = createStore(mem);
+  assert.equal(next.find('Ann').games, 1);
+  assert.equal(next.find('Ann').bests[60].score, 200);
+});

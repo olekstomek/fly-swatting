@@ -70,6 +70,7 @@ export const MESSAGES = {
       servers: { name: 'Server room', rules: ['The flies are faster and have good reflexes.', 'Do not hover in one place or they will flee.'] },
       night: { name: 'Night', rules: ['Someone turned off the light. All you have is a torch.', 'In the dark, glinting eyes give the flies away.'] },
     },
+    nightTouch: 'On a touch screen, one finger moves the torch and a double tap swats.',
     words: {
       single: ['SPLAT!', 'WHACK!', 'SMACK!', 'SLAP!', 'BAM!'],
       multi: ['KAPOW!', 'KABOOM!', 'WHAM!', 'CRUNCH!'],
@@ -141,6 +142,7 @@ export const MESSAGES = {
       servers: { name: 'Serwerownia', rules: ['Muchy są szybsze i mają refleks.', 'Nie czaj się z klapką nad jednym miejscem, bo uciekną.'] },
       night: { name: 'Noc', rules: ['Ktoś zgasił światło. Świeci tylko Twoja latarka.', 'W ciemności muchy zdradza błysk oczu.'] },
     },
+    nightTouch: 'Na ekranie dotykowym palec przesuwa latarkę, a podwójne dotknięcie klapie.',
     words: {
       single: ['KLAP!', 'PLASK!', 'PAC!', 'CIACH!', 'BĘC!'],
       multi: ['CHLAST!', 'ŁUBUDU!', 'BUCH!', 'TRZASK!'],

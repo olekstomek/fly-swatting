@@ -47,3 +47,6 @@ export function advanceMisses(misses, fliesHit) {
     ? { misses: 0, penaltySeconds: MISS_PENALTY_SECONDS }
     : { misses: next, penaltySeconds: 0 };
 }
+
+/** Is there anything to lose if the player leaves now? A new round starts with zero strikes. */
+export const worthSaving = (game) => Boolean(game && (game.results.length || game.stats?.strikes));

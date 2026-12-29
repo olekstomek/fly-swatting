@@ -2,7 +2,7 @@ import {
   COMBO_TEMPO, DURATION, MENU_ROUND, POINTS, ROUNDS, STRIKE_COOLDOWN,
 } from './config.js';
 import { MESSAGES, detectLanguage } from './i18n.js';
-import { advanceCombo, advanceMisses, scoreStrike } from './rules.js';
+import { advanceCombo, advanceMisses, scoreStrike, worthSaving } from './rules.js';
 import { World, unitFor } from './world.js';
 import { drawBug, drawBugAt, drawBugShadow, drawEyeGlint } from './bugs-art.js';
 import { Swatter } from './swatter.js';
@@ -10,6 +10,7 @@ import { Effects } from './fx.js';
 import { SCENES, drawDarkness, drawGlass } from './scenes.js';
 import { Sound } from './audio.js';
 import { createStore, normalizeNick } from './store.js';
+import { DoubleTap } from './touch.js';
 
 const $ = (id) => document.getElementById(id);
 const pick = (l) => l[Math.floor(Math.random() * l.length)];
@@ -25,6 +26,8 @@ const store = createStore(safeStorage());
 const sound = new Sound();
 const fx = new Effects(FONT);
 const swatter = new Swatter();
+const doubleTap = new DoubleTap();
+const touchScreen = matchMedia('(any-pointer: coarse)');
 const motion = matchMedia('(prefers-reduced-motion: reduce)');
 const syncMotion = () => { fx.reduced = motion.matches; };
 motion.addEventListener('change', syncMotion);
@@ -66,8 +69,9 @@ function setScreen(next) {
 // ---------- size and background ----------
 function resize() {
   const old = { ...view };
-  view.w = Math.max(320, window.innerWidth);
-  view.h = Math.max(320, window.innerHeight);
+  // The real size of the canvas: any other value would draw the swatter away from the pointer.
+  view.w = Math.max(1, canvas.clientWidth);
+  view.h = Math.max(1, canvas.clientHeight);
   view.dpr = Math.min(window.devicePixelRatio || 1, 2);
   view.u = unitFor(view.w, view.h);
   canvas.width = Math.round(view.w * view.dpr);
@@ -102,7 +106,7 @@ function loadRound(next) {
 
 // ---------- game flow ----------
 function startGame(nick) {
-  game = { nick, index: 0, score: 0, results: [], saved: false, seconds: settings.seconds };
+  game = { id: `${Date.now()}-${Math.random()}`, nick, index: 0, score: 0, results: [], seconds: settings.seconds };
   prepareRound();
 }
 
@@ -115,7 +119,8 @@ function prepareRound() {
   refreshHud(true);
   $('introNo').textContent = round.id;
   $('introTitle').textContent = roundText(round).name;
-  $('introRules').replaceChildren(...roundText(round).rules.map((r) => el('li', r)));
+  const rules = [...roundText(round).rules, ...(round.dark && touchScreen.matches ? [t().nightTouch] : [])];
+  $('introRules').replaceChildren(...rules.map((r) => el('li', r)));
   setScreen('intro');
   $('intro').showModal();
   drawCast($('introArt'), round.cast);
@@ -178,14 +183,15 @@ function endRound() {
   $('summary').showModal();
 }
 
-function saveGame() {
-  if (!game || game.saved) return null;
-  game.saved = true;
-  return store.saveResult(game.nick, game.score, game.index + 1, game.seconds);
+/** The page may never come back, or it may return from the back/forward cache and play on. */
+function keepUnfinished() {
+  if (screen === 'final' || !worthSaving(game)) return;
+  store.saveUnfinished(game.id, { nick: game.nick, score: game.score, rounds: game.index + 1, seconds: game.seconds });
 }
 
 function finishGame() {
-  const res = saveGame();
+  store.dropUnfinished(game.id);
+  const res = store.saveResult(game.nick, game.score, game.index + 1, game.seconds);
   const m = t();
   $('finalTitle').textContent = m.verdicts[verdict(game.score, game.seconds)];
   $('finalPoints').textContent = `${fmt(game.score)} ${m.points}`;
@@ -218,6 +224,7 @@ function toMenu() {
   game = null;
   loadRound(MENU_ROUND);
   setScreen('menu');
+  drawHero(); // the window may have changed its size during the game
   renderBoard();
   updateNickHint();
 }
@@ -361,7 +368,8 @@ function refreshTime() {
 function render() {
   const { w, h, u, dpr } = view;
   const active = ['count', 'play', 'ending'].includes(screen);
-  const showSwatter = active && pointer.over;
+  // A lifted finger ends the hover at once, but the strike should still be seen.
+  const showSwatter = active && (pointer.over || swatter.striking);
   const inside = settings.side === 'inside' && screen !== 'menu';
 
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -602,13 +610,14 @@ canvas.addEventListener('pointerdown', (e) => {
   pointer.y = e.clientY;
   pointer.over = true;
   sound.unlock();
+  if (round.dark && e.pointerType === 'touch' && !doubleTap.tap(e.clientX, e.clientY, e.timeStamp)) return;
   strike();
 });
 canvas.addEventListener('contextmenu', (e) => { if (screen !== 'menu') e.preventDefault(); });
 
 document.querySelector('[data-act="side"]').addEventListener('click', (e) => { swapSide(); e.currentTarget.blur(); });
 document.querySelector('[data-act="mute"]').addEventListener('click', (e) => { setMuted(!settings.muted); e.currentTarget.blur(); });
-$('pauseBtn').addEventListener('click', pauseGame);
+$('pauseBtn').addEventListener('click', (e) => { e.currentTarget.blur(); pauseGame(); });
 
 window.addEventListener('keydown', (e) => {
   if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.target.matches?.('input[name="nick"]')) return;
@@ -619,8 +628,9 @@ window.addEventListener('keydown', (e) => {
   else if (playing && e.code === 'Space' && !e.target.closest?.('button')) { e.preventDefault(); strike(); }
 });
 window.addEventListener('blur', pauseGame);
-document.addEventListener('visibilitychange', () => { if (document.hidden) pauseGame(); });
-window.addEventListener('pagehide', () => { if (screen !== 'final' && game?.stats?.strikes) saveGame(); });
+// A hidden tab can be killed without another event, which is common on phones.
+document.addEventListener('visibilitychange', () => { if (document.hidden) { pauseGame(); keepUnfinished(); } });
+window.addEventListener('pagehide', keepUnfinished);
 window.addEventListener('resize', () => { resize(); if (screen === 'menu') drawHero(); });
 
 // ---------- start ----------
