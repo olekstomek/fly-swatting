@@ -240,6 +240,85 @@ describe('the game in Chrome', { concurrency: 4 }, () => {
     assert.match(await page.textContent('#announcer'), /minus 5 seconds/);
   });
 
+  /** Keeps the scene empty apart from one bug that stands still in the given spot. */
+  const only = (page, type, size, x, y) => page.evaluate((b) => {
+    const { world } = window.klap;
+    world.round = { ...world.round, startle: 0 };
+    world.pending = [];
+    world.specialIn = 99;
+    world.bugs = [];
+    Object.assign(world.spawn(b.type), { size: b.size, x: b.x, y: b.y, z: 0, state: 'idle', timer: 99, stay: 99 });
+  }, { type, size, x, y });
+
+  test('special bugs: gold and clock flies pay at once, a horsefly on the second strike', async (t) => {
+    const page = await open(t);
+    await start(page);
+    await nextIntro(page, 2); // the server room has all three
+    await page.click('#intro .btn');
+    await playing(page);
+    const state = () => page.evaluate(() => {
+      const { score, time, misses, stats } = window.klap.game;
+      return { score, time, misses, specials: stats.specials };
+    });
+    const strikeAt = async (x, y) => { await page.waitForTimeout(250); await page.mouse.click(x, y); };
+
+    await only(page, 'gold', 'S', 600, 400);
+    await strikeAt(600, 400);
+    assert.equal((await state()).score, 100);
+
+    await only(page, 'clock', 'M', 600, 400);
+    const { time } = await state();
+    await strikeAt(600, 400);
+    const after = await state();
+    assert.equal(after.score, 120);
+    assert.ok(after.time > time + 3.5, `${time} to ${after.time}`);
+
+    await only(page, 'horsefly', 'L', 600, 400);
+    await strikeAt(600, 400);
+    assert.deepEqual([(await state()).score, (await state()).misses], [120, 0]);
+    await page.evaluate(() => Object.assign(window.klap.world.bugs[0], { x: 600, y: 400, z: 0, state: 'idle', timer: 99 }));
+    await strikeAt(600, 400);
+    assert.deepEqual([(await state()).score, (await state()).specials], [200, 3]);
+  });
+
+  test('the combo bonus in the HUD shrinks after every combo', async (t) => {
+    const page = await open(t);
+    await start(page);
+    const label = () => page.textContent('#hudComboLabel');
+    assert.equal(await label(), 'Combo +15 s');
+    await page.evaluate(() => { window.klap.game.stats.combos = 1; });
+    await page.mouse.click(600, 400);
+    assert.equal(await label(), 'Combo +10 s');
+  });
+
+  test('hits vibrate on a phone until the player turns it off', async (t) => {
+    const page = await open(t, PHONE);
+    await page.evaluate(() => {
+      window.buzzes = [];
+      navigator.vibrate = (p) => window.buzzes.push(p);
+    });
+    const hit = async () => {
+      await only(page, 'fly', 'M', 200, 400);
+      await page.waitForTimeout(250);
+      await page.touchscreen.tap(200, 400);
+      return page.evaluate(() => window.buzzes.length);
+    };
+    await start(page);
+    assert.equal(await hit(), 1);
+    await page.click('#pauseBtn');
+    await page.click('#pause [data-vibration]');
+    await page.click('#pause [value=resume]');
+    await playing(page);
+    assert.equal(await hit(), 1);
+    await page.reload();
+    assert.equal(await page.isChecked('#menu [data-vibration] input'), false);
+  });
+
+  test('the vibration switch is hidden on a computer', async (t) => {
+    const page = await open(t);
+    assert.equal(await page.isVisible('#menu [data-vibration]'), false);
+  });
+
   test('at night a mouse still strikes with a single click', async (t) => {
     const page = await open(t);
     await start(page);

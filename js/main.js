@@ -9,6 +9,7 @@ import { Swatter } from './swatter.js';
 import { Effects } from './fx.js';
 import { SCENES, drawDarkness, drawGlass } from './scenes.js';
 import { Sound } from './audio.js';
+import { Haptics } from './haptics.js';
 import { createStore, normalizeNick } from './store.js';
 import { DoubleTap } from './touch.js';
 
@@ -24,6 +25,7 @@ const canvas = $('stage');
 const ctx = canvas.getContext('2d', { alpha: false });
 const store = createStore(safeStorage());
 const sound = new Sound();
+const haptics = new Haptics(navigator);
 const fx = new Effects(FONT);
 const swatter = new Swatter();
 const doubleTap = new DoubleTap();
@@ -41,7 +43,7 @@ function safeStorage() {
 const view = { w: 0, h: 0, u: 1, dpr: 1 };
 const pointer = { x: 0, y: 0, over: false };
 const settings = {
-  side: 'front', muted: false, seconds: DURATION.default, language: detectLanguage(navigator.languages),
+  side: 'front', muted: false, vibration: true, seconds: DURATION.default, language: detectLanguage(navigator.languages),
   ...store.settings(),
 };
 /** The dictionary of the current language. */
@@ -185,6 +187,7 @@ function loseTime(seconds, said) {
   game.stats.timePenalties++;
   game.time = Math.max(0, game.time - seconds);
   sound.lostTime();
+  haptics.play('lostTime');
   fx.word(t().lostTime(seconds), view.w / 2, view.h * 0.32, { size: 84, color: '#ff8266', life: 1.3, rise: -20, tilt: 0.04, delay: 0.12 });
   $('announcer').textContent = said;
 }
@@ -366,6 +369,7 @@ function strike() {
     loseTime(missed.penaltySeconds, m.lostSaid(missed.penaltySeconds));
     flash($('hudMiss'));
   }
+  if (!missed.penaltySeconds) haptics.play(combo.bonusSeconds ? 'combo' : res.kind);
   refreshHud();
   if (res.points) {
     const out = $('hudScore');
@@ -609,6 +613,17 @@ function setMuted(muted) {
   document.querySelector('[data-act="mute"]').setAttribute('aria-pressed', String(muted));
 }
 
+const vibrationBoxes = document.querySelectorAll('[data-vibration] input');
+function setVibration(on) {
+  settings.vibration = on;
+  store.saveSettings({ vibration: on });
+  haptics.on = on;
+  for (const box of vibrationBoxes) box.checked = on;
+}
+vibrationBoxes.forEach((box) => box.addEventListener('change', () => setVibration(box.checked)));
+// Desktop Chrome has the API too, but nothing to vibrate with.
+for (const label of document.querySelectorAll('[data-vibration]')) label.hidden = !(haptics.supported && touchScreen.matches);
+
 function setSeconds(value) {
   const { min, max, step } = DURATION;
   const wanted = Number(value) || DURATION.default;
@@ -689,6 +704,7 @@ function loadInitial() {
   $('nick').value = store.lastNick();
   setSide(settings.side === 'inside' ? 'inside' : 'front');
   setMuted(Boolean(settings.muted));
+  setVibration(Boolean(settings.vibration));
   setLanguage(settings.language);
   drawHero();
   setScreen('menu');

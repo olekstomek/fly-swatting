@@ -50,6 +50,7 @@ The game itself has no dependencies; `playwright-core` is used only by the brows
 
 Controls: left mouse button (or space) to swat, `P`/`Esc` pause, `M` swatter side, `S` sound.
 On a touch screen a tap swats. At night a finger only moves the torch, and a double tap swats.
+Phones that support it (Chrome on Android does) vibrate on hits; the switch is in the menu and on the pause screen.
 
 ## Where things are
 
@@ -59,6 +60,7 @@ On a touch screen a tap swats. At night a finger only moves the torch, and a dou
 - `js/world.js`: bug movement, startling, hits
 - `js/scenes.js`, `js/bugs-art.js`, `js/swatter.js`, `js/fx.js`: drawing
 - `js/audio.js`: sound synthesis
+- `js/haptics.js`: vibration patterns
 - `js/touch.js`: double tap for the night round
 - `js/store.js`: ranking and unfinished games in `localStorage` (key `klap.v2`; `klap.v1` holds scores from
   before the combo bonus started to shrink)
