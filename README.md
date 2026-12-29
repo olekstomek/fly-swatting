@@ -64,6 +64,10 @@ round), the daily challenge one for every day.
   Any strike resets it, but moving the torch does not.
 - Only the middle of the swatter catches a flying bug.
 
+The swatter strikes from the player's side or from inside the monitor. From inside, the bugs walk on the other side of the
+glass, so the player sees their bellies and legs, and the swatter flies up from the scene behind them. The rules, the
+scores and the rankings are the same.
+
 Controls: left mouse button (or space) to swat, `P`/`Esc` pause, `M` swatter side, `S` sound.
 On a touch screen a tap swats. At night a finger only moves the torch, and a double tap swats.
 Achievements count over all games in the browser, whatever the nick. Five of them unlock another look of the swatter
@@ -78,7 +82,8 @@ Phones that support it (Chrome on Android does) vibrate on hits; the switch is i
 - `js/modes.js`: game modes and daily challenges
 - `js/rules.js`: scoring, combo, miss and idle penalties
 - `js/world.js`: bug movement, startling, hits
-- `js/scenes.js`, `js/bugs-art.js`, `js/swatter.js`, `js/fx.js`: drawing
+- `js/scenes.js`, `js/swatter.js`, `js/fx.js`: drawing
+- `js/bugs-art.js`, `js/bugs-belly.js`: bugs from above and from below, with common parts in `js/bugs-parts.js`
 - `js/audio.js`: sound synthesis
 - `js/achievements.js`: achievements and the swatters they unlock (no DOM)
 - `js/haptics.js`: vibration patterns
