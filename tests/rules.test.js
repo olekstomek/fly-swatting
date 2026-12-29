@@ -33,15 +33,20 @@ test('a miss does not change the points', () => {
 });
 
 test('three multi-hits in a row give +15 s and restart the streak', () => {
-  let c = advanceCombo(0, 'multi');
-  c = advanceCombo(c.streak, 'multi');
+  let c = advanceCombo(0, 'multi', 0);
+  c = advanceCombo(c.streak, 'multi', 0);
   assert.deepEqual(c, { streak: 2, bonusSeconds: 0 });
-  assert.deepEqual(advanceCombo(c.streak, 'multi'), { streak: 0, bonusSeconds: 15 });
+  assert.deepEqual(advanceCombo(c.streak, 'multi', 0), { streak: 0, bonusSeconds: 15 });
+});
+
+test('every next combo in a round gives less time, down to 3 s', () => {
+  const bonuses = [0, 1, 2, 3, 4, 20].map((combos) => advanceCombo(2, 'multi', combos).bonusSeconds);
+  assert.deepEqual(bonuses, [15, 10, 5, 3, 3, 3]);
 });
 
 for (const kind of ['miss', 'single', 'penalty']) {
   test(`${kind} breaks the combo streak`, () => {
-    assert.deepEqual(advanceCombo(2, kind), { streak: 0, bonusSeconds: 0 });
+    assert.deepEqual(advanceCombo(2, kind, 0), { streak: 0, bonusSeconds: 0 });
   });
 }
 
@@ -81,4 +86,18 @@ test('a game is worth saving after any strike or finished round', () => {
   assert.equal(worthSaving({ results: [], stats: { strikes: 1 } }), true);
   // Between rounds the strike counter is already back at zero.
   assert.equal(worthSaving({ results: [{ points: 5000 }], stats: { strikes: 0 } }), true);
+});
+
+test('a clock fly adds 5 s, unless a protected bug was hit too', () => {
+  assert.equal(scoreStrike([bug('clock', 'M'), bug('fly', 'S')]).bonusSeconds, 5);
+  assert.equal(scoreStrike([bug('clock', 'M'), bug('bee', 'S')]).bonusSeconds, 0);
+  assert.equal(scoreStrike([bug('fly', 'S')]).bonusSeconds, 0);
+});
+
+test('a horsefly that survives brings no points, but counts as a fly in the strike', () => {
+  const alone = scoreStrike([], 1);
+  assert.deepEqual([alone.kind, alone.points, alone.flies], ['hurt', 0, 0]);
+  const withFly = scoreStrike([bug('fly', 'M')], 1);
+  assert.deepEqual([withFly.kind, withFly.points, withFly.flies], ['multi', 40, 1]);
+  assert.equal(scoreStrike([bug('wasp', 'S')], 1).kind, 'penalty');
 });

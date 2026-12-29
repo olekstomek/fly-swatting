@@ -25,7 +25,7 @@
     </div>
     <div class="hud-streaks">
       <div id="hudCombo" role="img">
-        <span class="hud-small" data-i18n="hudCombo">Combo</span>
+        <span id="hudComboLabel" class="hud-small">Combo</span>
         <span class="pips"><i></i><i></i><i></i></span>
       </div>
       <div id="hudMiss" role="img">
@@ -72,6 +72,7 @@
           <label><input type="radio" name="side" value="front" checked><span data-i18n="sideFront">from your side</span></label>
           <label><input type="radio" name="side" value="inside"><span data-i18n="sideInside">from inside the monitor</span></label>
         </fieldset>
+        <label class="check" data-vibration hidden><input type="checkbox"><span data-i18n="vibration">Vibration</span></label>
       </form>
     </section>
 
@@ -88,6 +89,7 @@
         <li data-i18n="howCombo"></li>
         <li data-i18n="howMiss"></li>
         <li data-i18n="howIdle"></li>
+        <li data-i18n="howSpecial"></li>
         <li data-i18n="howFlying"></li>
       </ul>
       <p class="keys"><span><kbd data-i18n="keyClick">Left click</kbd> <span data-i18n="keyStrike">swat</span></span> <span><kbd>P</kbd> <span data-i18n="keyPause">pause</span></span> <span><kbd>M</kbd> <span data-i18n="keySide">swatter side</span></span> <span><kbd>S</kbd> <span data-i18n="keySound">sound</span></span></p>
@@ -107,6 +109,7 @@
     <form method="dialog">
       <h1 id="pauseTitle" data-i18n="pauseTitle">Paused</h1>
       <p class="lead" data-i18n="pauseLead">The flies are waiting politely.</p>
+      <label class="check" data-vibration hidden><input type="checkbox"><span data-i18n="vibration">Vibration</span></label>
       <button class="btn" value="resume" autofocus data-i18n="resume">Keep playing</button>
       <button class="btn btn-quiet" value="quit" data-i18n="quit">Quit and save the score</button>
     </form>

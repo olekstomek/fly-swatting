@@ -1,6 +1,9 @@
 // Every sound is synthesised with Web Audio, so the game loads no audio files.
 const BUZZ = {
   fly: { freq: 196, type: 'sawtooth', gain: 0.055, cut: 1500 },
+  gold: { freq: 330, type: 'triangle', gain: 0.12, cut: 2600 },
+  clock: { freq: 233, type: 'sawtooth', gain: 0.055, cut: 1600 },
+  horsefly: { freq: 104, type: 'sawtooth', gain: 0.08, cut: 900 },
   wasp: { freq: 148, type: 'sawtooth', gain: 0.06, cut: 1100 },
   bee: { freq: 112, type: 'triangle', gain: 0.13, cut: 800 },
   ladybug: { freq: 88, type: 'triangle', gain: 0.07, cut: 500 },
@@ -141,6 +144,25 @@ export class Sound {
   points(multiplier) {
     const scale = [523, 659, 784, 988, 1175];
     for (let i = 0; i < multiplier; i++) this.tone(scale[i], { at: 0.05 + i * 0.06, dur: 0.12, type: 'triangle', gain: 0.16 });
+  }
+
+  /** A special bug has just flown in. */
+  arrival(type) {
+    const tunes = { gold: [1319, 1568, 2093], clock: [1047, 1047, 1047], horsefly: [147, 131, 110] };
+    tunes[type].forEach((f, i) => this.tone(f, { at: i * 0.09, dur: 0.12, type: 'triangle', gain: 0.13 }));
+  }
+
+  /** The horsefly took the first strike and is still alive. */
+  clang() {
+    for (const f of [620, 930, 1410]) this.tone(f, { dur: 0.28, type: 'triangle', gain: 0.12, to: f * 0.96 });
+  }
+
+  jackpot() {
+    [1047, 1319, 1568, 2093, 2637].forEach((f, i) => this.tone(f, { at: 0.06 + i * 0.05, dur: 0.16, type: 'triangle', gain: 0.14 }));
+  }
+
+  bonusTime() {
+    [784, 1047].forEach((f, i) => this.tone(f, { at: 0.1 + i * 0.12, dur: 0.18, type: 'square', gain: 0.08 }));
   }
 
   penalty() {

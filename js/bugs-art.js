@@ -1,4 +1,6 @@
 // Bug drawing on canvas. Local space: bug radius = 1, head towards +x.
+import { isProtected } from './rules.js';
+
 const TAU = Math.PI * 2;
 
 const FLY_SKIN = {
@@ -6,6 +8,10 @@ const FLY_SKIN = {
   M: { body: '#20413a', shine: '#56a183', eye: '#c93a22' },
   L: { body: '#1c2f5c', shine: '#5a86c9', eye: '#d14a2a' },
 };
+
+const GOLD_SKIN = { body: '#d08a0a', shine: '#fff0a0', eye: '#7a1f12', wing: 'rgba(255,226,120,0.6)' };
+const CLOCK_SKIN = { body: '#4a2a6b', shine: '#b48ae0', eye: '#e8a91c' };
+const HORSEFLY_SKIN = { body: '#4b3a2c', shine: '#a08a6c', eye: '#2f9e62' };
 
 function ellipse(c, x, y, rx, ry, rot = 0) {
   c.beginPath();
@@ -114,10 +120,9 @@ function antennae(c, x, len, color) {
   c.stroke();
 }
 
-function drawFly(c, bug) {
-  const skin = FLY_SKIN[bug.size];
+function drawFly(c, bug, skin = FLY_SKIN[bug.size]) {
   const drawWings = () => wings(c, bug, {
-    len: 1.42, wid: 0.5, fold: 0.22, fill: 'rgba(222,234,240,0.62)', veins: 'rgba(40,45,60,0.6)',
+    len: 1.42, wid: 0.5, fold: 0.22, fill: skin.wing ?? 'rgba(222,234,240,0.62)', veins: 'rgba(40,45,60,0.6)',
   });
   legs(c, bug, '#1a1819', 0.78, 0.1);
   if (bug.belly) drawWings();
@@ -160,6 +165,82 @@ function drawFly(c, bug) {
     }
   }
   if (!bug.belly) drawWings();
+}
+
+function drawGoldFly(c, bug) {
+  if (!bug.dead) {
+    // a glow with turning rays, so it stands out in the crowd
+    const g = c.createRadialGradient(0, 0, 0.3, 0, 0, 1.9);
+    g.addColorStop(0, 'rgba(255,222,90,0.75)');
+    g.addColorStop(1, 'rgba(255,222,90,0)');
+    c.fillStyle = g;
+    ellipse(c, 0, 0, 1.9, 1.9);
+    c.fill();
+    c.strokeStyle = 'rgba(255,240,170,0.85)';
+    c.lineWidth = 0.09;
+    c.lineCap = 'round';
+    c.beginPath();
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * TAU + bug.phase * 0.08;
+      const far = i % 2 ? 1.65 : 1.95;
+      c.moveTo(Math.cos(a) * 1.35, Math.sin(a) * 1.35);
+      c.lineTo(Math.cos(a) * far, Math.sin(a) * far);
+    }
+    c.stroke();
+  }
+  drawFly(c, bug, GOLD_SKIN);
+}
+
+/** A fly with a stopwatch strapped to its back. */
+function drawClockFly(c, bug) {
+  drawFly(c, bug, CLOCK_SKIN);
+  c.fillStyle = '#e8a91c';
+  c.strokeStyle = '#1d1512';
+  c.lineWidth = 0.08;
+  c.beginPath(); c.roundRect(0.18, -0.13, 0.28, 0.26, 0.05); c.fill(); c.stroke();
+  c.fillStyle = '#fffaf0';
+  c.lineWidth = 0.13;
+  ellipse(c, -0.36, 0, 0.6, 0.6);
+  c.fill();
+  c.stroke();
+  c.lineWidth = 0.07;
+  c.lineCap = 'round';
+  c.beginPath();
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * TAU;
+    c.moveTo(-0.36 + Math.cos(a) * 0.4, Math.sin(a) * 0.4);
+    c.lineTo(-0.36 + Math.cos(a) * 0.48, Math.sin(a) * 0.48);
+  }
+  c.stroke();
+  const a = bug.dead ? 0.6 : bug.phase * 0.35;
+  c.lineWidth = 0.1;
+  c.beginPath(); c.moveTo(-0.36, 0); c.lineTo(-0.36 + Math.cos(a) * 0.38, Math.sin(a) * 0.38); c.stroke();
+  c.strokeStyle = '#c8321d';
+  c.beginPath(); c.moveTo(-0.36, 0); c.lineTo(-0.36, -0.26); c.stroke();
+}
+
+/** Bigger, striped and green-eyed. After the first strike it wears a plaster. */
+function drawHorsefly(c, bug) {
+  c.save();
+  c.scale(1.16, 1.16);
+  drawFly(c, bug, HORSEFLY_SKIN);
+  c.fillStyle = '#d9b36a';
+  for (const s of [-1, 1]) { ellipse(c, 0.2, s * 0.13, 0.26, 0.05); c.fill(); }
+  if (bug.hitsLeft < 2) {
+    c.save();
+    c.translate(-0.42, 0);
+    c.fillStyle = '#ffe3c2';
+    c.strokeStyle = '#1d1512';
+    c.lineWidth = 0.05;
+    for (const a of [0.8, -0.8]) {
+      c.save();
+      c.rotate(a);
+      c.beginPath(); c.roundRect(-0.52, -0.15, 1.04, 0.3, 0.13); c.fill(); c.stroke();
+      c.restore();
+    }
+    c.restore();
+  }
+  c.restore();
 }
 
 function stripes(c, clip, color, xs, width) {
@@ -298,7 +379,10 @@ function drawLadybug(c, bug) {
   }
 }
 
-const ART = { fly: drawFly, wasp: drawWasp, bee: drawBee, ladybug: drawLadybug };
+const ART = {
+  fly: (c, bug) => drawFly(c, bug), gold: drawGoldFly, clock: drawClockFly, horsefly: drawHorsefly,
+  wasp: drawWasp, bee: drawBee, ladybug: drawLadybug,
+};
 
 /** Draws a bug at (x, y) with radius r. Used by labels, decals and the game itself. */
 export function drawBugAt(c, bug, x, y, r, heading) {
@@ -324,12 +408,16 @@ export function drawBug(c, bug) {
   drawBugAt(c, bug, bug.x, bug.y, bug.r * (1 + bug.z * 0.28), bug.heading);
 }
 
+const GLINT = {
+  fly: 'rgba(255,92,60,0.75)', gold: 'rgba(255,214,70,0.95)', clock: 'rgba(196,150,255,0.9)', horsefly: 'rgba(90,230,150,0.85)',
+};
+
 /** Eye glint in the dark (night round), drawn above the darkness. */
 export function drawEyeGlint(c, bug) {
-  if (bug.type !== 'fly') return;
+  if (isProtected(bug.type)) return;
   const cos = Math.cos(bug.heading);
   const sin = Math.sin(bug.heading);
-  c.fillStyle = 'rgba(255,92,60,0.75)';
+  c.fillStyle = GLINT[bug.type];
   for (const s of [-1, 1]) {
     const lx = 0.68 * bug.r;
     const ly = s * 0.24 * bug.r;

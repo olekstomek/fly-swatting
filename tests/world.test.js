@@ -98,3 +98,50 @@ test('every round regularly offers two flies under one swatter', () => {
     assert.ok(share > 0.35, `${r.scene}: ${share}`);
   });
 });
+
+/** Skips the wait and returns the special bug of the given type, standing still in the middle. */
+function special(w, type) {
+  for (let i = 0; i < 1000; i++) {
+    w.specialIn = 0;
+    const b = w.update(1 / 60);
+    if (b?.type === type) return Object.assign(b, { x: 700, y: 400, z: 0, state: 'idle', timer: 9 });
+    w.bugs = w.bugs.filter((o) => o !== b);
+  }
+  throw new Error(`${type} never came`);
+}
+
+test('special bugs visit one at a time and only in rounds that list them', () => {
+  ROUNDS.forEach((r, i) => {
+    const w = make(i, 3);
+    const seen = new Set();
+    for (let t = 0; t < 180; t += 1 / 30) {
+      const b = w.update(1 / 30);
+      if (!b) continue;
+      seen.add(b.type);
+      assert.equal(w.bugs.filter((o) => o.type === b.type).length, 1);
+    }
+    assert.deepEqual([...seen].sort(), [...r.specials].sort(), r.scene);
+  });
+});
+
+test('a golden fly leaves after a few seconds, a horsefly stays', () => {
+  const w = make(3);
+  const horsefly = special(w, 'horsefly');
+  const gold = special(w, 'gold');
+  for (let t = 0; t < 6; t += 1 / 60) { w.specialIn = 9; w.update(1 / 60); }
+  assert.ok(w.bugs.includes(gold));
+  for (let t = 0; t < 9; t += 1 / 60) { w.specialIn = 9; w.update(1 / 60); }
+  assert.ok(!w.bugs.includes(gold));
+  assert.ok(w.bugs.includes(horsefly));
+});
+
+test('a horsefly flies off after the first strike and is swatted by the second', () => {
+  const w = make(3);
+  const b = special(w, 'horsefly');
+  const first = w.strike(700, 400, head(w, 3));
+  assert.deepEqual([first.hurt, first.hits.includes(b), b.state], [[b], false, 'air']);
+  Object.assign(b, { x: 700, y: 400, z: 0, state: 'idle' });
+  assert.ok(w.strike(700, 400, head(w, 3)).hits.includes(b));
+  assert.ok(!w.bugs.includes(b));
+  assert.ok(!w.pending.some((p) => p.type === 'horsefly'), 'it does not come straight back');
+});

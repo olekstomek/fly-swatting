@@ -1,5 +1,6 @@
 // Effects: comic words, particles, impact ring, falling bugs and marks left on the screen.
 import { drawBugAt, makeDecal } from './bugs-art.js';
+import { isProtected } from './rules.js';
 
 const TAU = Math.PI * 2;
 const rand = (a, b) => a + (b - a) * Math.random();
@@ -33,7 +34,7 @@ export class Effects {
 
   impact(x, y, u, kind) {
     this.rings.push({ x, y, t: 0, r: (kind === 'miss' ? 90 : 140) * u, soft: kind === 'miss' });
-    if (!this.reduced && kind !== 'miss') this.shake = kind === 'single' ? 0.45 : 1;
+    if (!this.reduced && kind !== 'miss') this.shake = kind === 'single' || kind === 'hurt' ? 0.45 : 1;
   }
 
   burst(x, y, u, colors, n, power = 1) {
@@ -61,7 +62,7 @@ export class Effects {
 
   /** A hit bug either drops to the bottom or stays stuck to the screen, at random. */
   killed(bug, u, floor, dpr) {
-    const splat = bug.type === 'fly';
+    const splat = !isProtected(bug.type);
     if (Math.random() < 0.5) {
       this.falling.push({
         bug: { ...bug, dead: true, state: 'dead', z: 0 }, x: bug.x, y: bug.y, rot: bug.heading,

@@ -1,14 +1,15 @@
 import {
-  COMBO_TEMPO, DURATION, MENU_ROUND, POINTS, ROUNDS, STRIKE_COOLDOWN,
+  COMBO_TEMPO, COUNTDOWN_STEP, DURATION, MENU_ROUND, POINTS, ROUNDS, STRIKE_COOLDOWN,
 } from './config.js';
 import { MESSAGES, detectLanguage } from './i18n.js';
-import { advanceCombo, advanceIdle, advanceMisses, scoreStrike, worthSaving } from './rules.js';
+import { advanceCombo, advanceIdle, advanceMisses, comboBonus, isProtected, scoreStrike, worthSaving } from './rules.js';
 import { World, unitFor } from './world.js';
 import { drawBug, drawBugAt, drawBugShadow, drawEyeGlint } from './bugs-art.js';
 import { Swatter } from './swatter.js';
 import { Effects } from './fx.js';
 import { SCENES, drawDarkness, drawGlass } from './scenes.js';
 import { Sound } from './audio.js';
+import { Haptics } from './haptics.js';
 import { createStore, normalizeNick } from './store.js';
 import { DoubleTap } from './touch.js';
 
@@ -24,6 +25,7 @@ const canvas = $('stage');
 const ctx = canvas.getContext('2d', { alpha: false });
 const store = createStore(safeStorage());
 const sound = new Sound();
+const haptics = new Haptics(navigator);
 const fx = new Effects(FONT);
 const swatter = new Swatter();
 const doubleTap = new DoubleTap();
@@ -41,7 +43,7 @@ function safeStorage() {
 const view = { w: 0, h: 0, u: 1, dpr: 1 };
 const pointer = { x: 0, y: 0, over: false };
 const settings = {
-  side: 'front', muted: false, seconds: DURATION.default, language: detectLanguage(navigator.languages),
+  side: 'front', muted: false, vibration: true, seconds: DURATION.default, language: detectLanguage(navigator.languages),
   ...store.settings(),
 };
 /** The dictionary of the current language. */
@@ -116,7 +118,7 @@ function prepareRound() {
   game.streak = 0;
   game.misses = 0;
   game.idle = 0;
-  game.stats = { points: 0, strikes: 0, hits: 0, flies: 0, best: 0, combos: 0, timePenalties: 0, penalties: 0 };
+  game.stats = { points: 0, strikes: 0, hits: 0, flies: 0, best: 0, combos: 0, timePenalties: 0, penalties: 0, specials: 0 };
   refreshHud(true);
   $('introNo').textContent = round.id;
   $('introTitle').textContent = roundText(round).name;
@@ -130,23 +132,26 @@ function prepareRound() {
 function beginCountdown() {
   setScreen('count');
   countdown = 3;
+  showCount(3);
+}
+
+function showCount(n) {
   sound.count(false);
-  fx.word('3', view.w / 2, view.h / 2, { size: 190, life: 0.9, rise: 0, tilt: 0 });
+  fx.unword('count'); // at a low frame rate the previous number may still be fading out
+  fx.word(String(n), view.w / 2, view.h / 2, { size: 190, life: COUNTDOWN_STEP * 0.95, rise: 0, tilt: 0, tag: 'count' });
 }
 
 function tickCountdown(dt) {
   const before = Math.ceil(countdown);
-  countdown -= dt;
+  countdown -= dt / COUNTDOWN_STEP;
   const now = Math.ceil(countdown);
   if (now === before) return;
   if (now <= 0) {
     setScreen('play');
     sound.count(true);
+    fx.unword('count');
     fx.word(t().startWord, view.w / 2, view.h / 2, { size: 150, life: 0.8, rise: 0, color: '#ffd45c' });
-  } else {
-    sound.count(false);
-    fx.word(String(now), view.w / 2, view.h / 2, { size: 190, life: 0.9, rise: 0, tilt: 0 });
-  }
+  } else showCount(now);
 }
 
 function tickTime(dt) {
@@ -176,10 +181,16 @@ function tickIdle(dt) {
   }
 }
 
+function addTime(seconds) {
+  game.time += seconds;
+  game.maxTime = Math.max(game.maxTime, game.time);
+}
+
 function loseTime(seconds, said) {
   game.stats.timePenalties++;
   game.time = Math.max(0, game.time - seconds);
   sound.lostTime();
+  haptics.play('lostTime');
   fx.word(t().lostTime(seconds), view.w / 2, view.h * 0.32, { size: 84, color: '#ff8266', life: 1.3, rise: -20, tilt: 0.04, delay: 0.12 });
   $('announcer').textContent = said;
 }
@@ -197,6 +208,7 @@ function endRound() {
     [m.statAccuracy, s.strikes ? `${Math.round((s.hits / s.strikes) * 100)}%` : m.statNone],
     [m.statBest, s.best],
     [m.statCombos, s.combos],
+    [m.statSpecials, s.specials],
     [m.statLost, s.timePenalties],
     ...(Object.keys(round.count).length > 1 ? [[m.statProtected, s.penalties]] : []),
     [m.statTotal, fmt(game.score)],
@@ -275,6 +287,12 @@ onDialog('summary', () => {
 onDialog('final', (v) => (v === 'again' ? startGame(game.nick) : toMenu()));
 
 // ---------- strike ----------
+const PROTECTED_BURST = ['#ffd45c', '#fff3d6', '#e8a91c'];
+const BURST = {
+  fly: ['#7c8e26', '#a9b84a', '#5d6b1c'], gold: ['#ffd45c', '#fff3b0', '#e8a91c', '#ffffff'],
+  wasp: PROTECTED_BURST, bee: PROTECTED_BURST, ladybug: PROTECTED_BURST,
+};
+
 function strike() {
   if (screen !== 'play' || cooldown > 0) return;
   cooldown = STRIKE_COOLDOWN;
@@ -282,18 +300,19 @@ function strike() {
   const { x, y } = pointer;
   const { u } = view;
   const inside = settings.side === 'inside';
-  const { hits, startled } = world.strike(x, y, Swatter.head(round.swatter, u, settings.side));
-  const res = scoreStrike(hits);
-  const combo = advanceCombo(game.streak, res.kind);
-  const missed = advanceMisses(game.misses, res.flies);
+  const { hits, hurt, startled } = world.strike(x, y, Swatter.head(round.swatter, u, settings.side));
+  const res = scoreStrike(hits, hurt.length);
+  const combo = advanceCombo(game.streak, res.kind, game.stats.combos);
+  const missed = advanceMisses(game.misses, res.flies + hurt.length);
   const s = game.stats;
   const m = t();
 
   s.strikes++;
-  if (res.flies) s.hits++;
+  if (res.flies || hurt.length) s.hits++;
   s.flies += res.flies;
   s.best = Math.max(s.best, res.flies);
   s.penalties += res.guarded;
+  s.specials += hits.filter((b) => round.specials.includes(b.type)).length;
   s.points += res.points;
   game.score += res.points;
   game.streak = combo.streak;
@@ -305,8 +324,9 @@ function strike() {
   fx.impact(x, y, u, res.kind);
   for (const b of hits) {
     fx.killed(b, u, view.h, view.dpr);
-    fx.burst(b.x, b.y, u, b.type === 'fly' ? ['#7c8e26', '#a9b84a', '#5d6b1c'] : ['#ffd45c', '#fff3d6', '#e8a91c'], 12);
+    fx.burst(b.x, b.y, u, BURST[b.type] ?? BURST.fly, b.type === 'gold' ? 40 : 12);
   }
+  for (const b of hurt) fx.burst(b.x, b.y, u, ['#fff3d6', '#ffd45c', '#ffffff'], 16);
 
   const top = y - round.swatter.h * u * 0.62;
   if (res.kind === 'miss') {
@@ -316,32 +336,45 @@ function strike() {
     sound.penalty();
     fx.word(pick(m.words.penalty), x, top, { size: 58, color: '#ff8266' });
     fx.word(fmt(res.points), x, y, { size: 46, color: '#ff8266', life: 1.1, tilt: 0, delay: 0.1 });
+  } else if (res.points === 0) {
+    fx.word(pick(m.words.hurt), x, top, { size: 46, color: '#fff8e8' }); // only horseflies, none swatted yet
   } else {
     sound.squish(res.flies);
     sound.points(res.multiplier);
     const multi = res.kind === 'multi';
-    fx.word(pick(m.words[res.kind]), x, top, { size: multi ? 74 : 46, color: multi ? '#ffd45c' : '#fff8e8', life: multi ? 0.95 : 0.7 });
+    const gold = hits.some((b) => b.type === 'gold');
+    if (gold) sound.jackpot();
+    fx.word(pick(m.words[gold ? 'gold' : res.kind]), x, top, { size: multi ? 74 : 46, color: multi ? '#ffd45c' : '#fff8e8', life: multi ? 0.95 : 0.7 });
     fx.word(`+${res.points}`, x, y, { size: multi ? 52 : 36, color: '#d6f08a', life: 1, tilt: 0, delay: 0.08 });
     if (multi) fx.word(`×${res.multiplier}`, x + 110 * u, y - 20 * u, { size: 50, color: '#ff9a5c', life: 0.95, delay: 0.14 });
   }
+  if (hurt.length) sound.clang();
   if (startled) sound.scatter();
+  const said = []; // one strike can bring both bonuses, and the announcer reads only its last text
+  if (res.bonusSeconds) {
+    addTime(res.bonusSeconds);
+    sound.bonusTime();
+    fx.word(m.bonusTime(res.bonusSeconds), x, y + 62 * u, { size: 40, color: '#d9b8ff', life: 1.2, delay: 0.2, tilt: 0 });
+    said.push(m.clockSaid(res.bonusSeconds));
+  }
 
   if (combo.bonusSeconds) {
     s.combos++;
-    game.time += combo.bonusSeconds;
-    game.maxTime = Math.max(game.maxTime, game.time);
+    addTime(combo.bonusSeconds);
     world.tempo *= COMBO_TEMPO;
     sound.combo();
     fx.confetti(view.w, u);
     fx.word(m.combo, view.w / 2, view.h * 0.32, { size: 130, color: '#ffd45c', life: 1.5, rise: 20, tilt: -0.06, delay: 0.15 });
     fx.word(m.bonusTime(combo.bonusSeconds), view.w / 2, view.h * 0.32 + 105 * u, { size: 56, color: '#d6f08a', life: 1.5, rise: 20, tilt: -0.06, delay: 0.25 });
-    $('announcer').textContent = m.comboSaid(combo.bonusSeconds);
+    said.push(m.comboSaid(combo.bonusSeconds));
     flash($('hudCombo'));
   }
+  if (said.length) $('announcer').textContent = said.join('. ');
   if (missed.penaltySeconds) {
     loseTime(missed.penaltySeconds, m.lostSaid(missed.penaltySeconds));
     flash($('hudMiss'));
   }
+  if (!missed.penaltySeconds) haptics.play(combo.bonusSeconds ? 'combo' : res.kind);
   refreshHud();
   if (res.points) {
     const out = $('hudScore');
@@ -366,6 +399,7 @@ let shownTime = null;
 function refreshHud(full = false) {
   $('hudScore').textContent = fmt(game.score);
   $('hudScore').classList.toggle('neg', game.score < 0);
+  $('hudComboLabel').textContent = t().hudCombo(comboBonus(game.stats.combos));
   showStreak($('hudCombo'), game.streak, t().comboLabel(game.streak));
   showStreak($('hudMiss'), game.misses, t().missLabel(game.misses));
   if (full) {
@@ -433,7 +467,8 @@ function step(dt) {
   if (!frozen) {
     sceneTime += dt;
     cooldown = Math.max(0, cooldown - dt);
-    world.update(dt, screen === 'play' && pointer.over ? pointer : null);
+    const arrived = world.update(dt, screen === 'play' && pointer.over ? pointer : null);
+    if (arrived && screen === 'play') sound.arrival(arrived.type);
     fx.update(dt);
     swatter.update(dt);
     if (screen === 'count') tickCountdown(dt);
@@ -485,14 +520,14 @@ const model = (type, size, extra = {}) => ({ type, size, z: 0, state: 'walk', ph
 
 function renderPrices() {
   $('prices').replaceChildren(...Object.entries(POINTS).map(([type, pts]) => {
-    const tr = el('tr', undefined, pts.S < 0 ? 'minus' : '');
+    const tr = el('tr', undefined, isProtected(type) ? 'minus' : '');
     const th = el('th');
     th.scope = 'row';
     const cv = el('canvas');
     cv.setAttribute('aria-hidden', 'true');
     drawBugAt(sketchCanvas(cv, 40, 34), model(type, 'M'), 21, 17, 12, 0);
     th.append(cv, t().bugs[type]);
-    tr.append(th, ...['S', 'M', 'L'].map((s) => el('td', signed(pts[s]))));
+    tr.append(th, ...['S', 'M', 'L'].map((s) => el('td', s in pts ? signed(pts[s]) : '')));
     return tr;
   }));
 }
@@ -583,6 +618,17 @@ function setMuted(muted) {
   document.querySelector('[data-act="mute"]').setAttribute('aria-pressed', String(muted));
 }
 
+const vibrationBoxes = document.querySelectorAll('[data-vibration] input');
+function setVibration(on) {
+  settings.vibration = on;
+  store.saveSettings({ vibration: on });
+  haptics.on = on;
+  for (const box of vibrationBoxes) box.checked = on;
+}
+vibrationBoxes.forEach((box) => box.addEventListener('change', () => setVibration(box.checked)));
+// Desktop Chrome has the API too, but nothing to vibrate with.
+for (const label of document.querySelectorAll('[data-vibration]')) label.hidden = !(haptics.supported && touchScreen.matches);
+
 function setSeconds(value) {
   const { min, max, step } = DURATION;
   const wanted = Number(value) || DURATION.default;
@@ -663,6 +709,7 @@ function loadInitial() {
   $('nick').value = store.lastNick();
   setSide(settings.side === 'inside' ? 'inside' : 'front');
   setMuted(Boolean(settings.muted));
+  setVibration(Boolean(settings.vibration));
   setLanguage(settings.language);
   drawHero();
   setScreen('menu');

@@ -46,6 +46,11 @@ async function open(t, options = { viewport: { width: 1366, height: 768 } }) {
 }
 
 const playing = (page) => page.waitForFunction(() => window.klap.screen === 'play');
+/** Waits out the pause between strikes on the game clock, which runs slower than real time on a slow machine. */
+async function canStrike(page) {
+  const time = await page.evaluate(() => window.klap.game.time);
+  await page.waitForFunction((t) => window.klap.game.time < t - 0.25, time);
+}
 const strikes = (page) => page.evaluate(() => window.klap.game.stats.strikes);
 const ranking = (page) => page.evaluate(() => window.klap.store.ranking(60).map((p) => [p.nick, p.score]));
 
@@ -87,6 +92,25 @@ describe('the game in Chrome', { concurrency: 4 }, () => {
     await page.click('#summary .btn');
     await page.waitForSelector('#final[open]');
     assert.equal((await ranking(page)).length, 1);
+  });
+
+  test('the countdown shows 3, 2, 1 in a bit over a second', async (t) => {
+    const page = await open(t);
+    await page.evaluate(() => {
+      window.counts = [];
+      const { fx } = window.klap;
+      const word = fx.word.bind(fx);
+      fx.word = (text, ...rest) => {
+        window.counts.push({ text, onScreen: fx.texts.map((w) => w.text), at: performance.now() });
+        word(text, ...rest);
+      };
+    });
+    await start(page);
+    const counts = (await page.evaluate(() => window.counts)).slice(0, 4);
+    assert.deepEqual(counts.map((c) => c.text), ['3', '2', '1', 'SWAT!']);
+    assert.ok(counts.every((c) => c.onScreen.length === 0), 'the numbers do not overlap');
+    // A slow machine can only make it longer, because the game clock never runs ahead of real time.
+    assert.ok(counts[3].at - counts[0].at > 1000);
   });
 
   test('a game restored by the Back button can still be finished', async (t) => {
@@ -144,22 +168,26 @@ describe('the game in Chrome', { concurrency: 4 }, () => {
     await start(page);
     const finger = await touch(page);
     // The front swatter is drawn last, so its handle colour tells whether it is on the canvas.
-    const handle = () => page.evaluate(() => new Promise((done) => {
-      requestAnimationFrame(() => {
+    // Every frame is recorded in the page, because on a slow machine the strike can end before a call from here gets in.
+    await page.evaluate(() => {
+      window.swatterFrames = [];
+      const c = document.getElementById('stage');
+      const look = () => {
         const { view, pointer } = window.klap;
-        const c = document.getElementById('stage');
         const { data } = c.getContext('2d').getImageData(0, Math.round((pointer.y + 200) * view.dpr), c.width, 1);
-        let count = 0;
-        for (let i = 0; i < data.length; i += 4) if (data[i] === 31 && data[i + 1] === 107 && data[i + 2] === 143) count++;
-        done(count);
-      });
-    }));
-    assert.equal(await handle(), 0);
+        let handle = 0;
+        for (let k = 0; k < data.length; k += 4) if (data[k] === 31 && data[k + 1] === 107 && data[k + 2] === 143) handle++;
+        window.swatterFrames.push({ handle, over: pointer.over });
+        requestAnimationFrame(look);
+      };
+      requestAnimationFrame(look);
+    });
+    const gone = () => page.waitForFunction(() => window.swatterFrames.at(-1)?.handle === 0);
+    await gone();
     await finger.tap(200, 300);
-    assert.equal(await page.evaluate(() => window.klap.pointer.over), false);
-    assert.ok(await handle() > 0);
-    await page.waitForTimeout(400);
-    assert.equal(await handle(), 0);
+    // Two frames in a row, so that the second one was surely drawn after the finger went up.
+    await page.waitForFunction(() => window.swatterFrames.some((f, k, all) => k > 0 && f.handle > 0 && !f.over && !all[k - 1].over));
+    await gone();
   });
 
   test('on a low landscape screen the canvas is not squeezed', async (t) => {
@@ -238,6 +266,115 @@ describe('the game in Chrome', { concurrency: 4 }, () => {
     assert.ok(lost > 5 && lost < 7.5, `${lost}`);
     assert.ok(after.idle < 1);
     assert.match(await page.textContent('#announcer'), /minus 5 seconds/);
+  });
+
+  /** Keeps the scene empty apart from one bug that stands still in the given spot. */
+  const only = (page, type, size, x, y) => page.evaluate((b) => {
+    const { world } = window.klap;
+    world.round = { ...world.round, startle: 0, nerves: 0 };
+    world.pending = [];
+    world.specialIn = 99;
+    world.bugs = [];
+    Object.assign(world.spawn(b.type), { size: b.size, x: b.x, y: b.y, z: 0, state: 'idle', timer: 99, stay: 99 });
+  }, { type, size, x, y });
+
+  test('special bugs: gold and clock flies pay at once, a horsefly on the second strike', async (t) => {
+    const page = await open(t);
+    await start(page);
+    await nextIntro(page, 2); // the server room has all three
+    await page.click('#intro .btn');
+    await playing(page);
+    const state = () => page.evaluate(() => {
+      const { score, time, misses, stats } = window.klap.game;
+      return { score, time, misses, specials: stats.specials };
+    });
+    const strikeAt = async (x, y) => { await canStrike(page); await page.mouse.click(x, y); };
+
+    await only(page, 'gold', 'S', 600, 400);
+    await strikeAt(600, 400);
+    assert.equal((await state()).score, 100);
+
+    await only(page, 'clock', 'M', 600, 400);
+    const { time } = await state();
+    await strikeAt(600, 400);
+    const after = await state();
+    assert.equal(after.score, 120);
+    assert.ok(after.time > time, `${time} to ${after.time}`);
+
+    await only(page, 'horsefly', 'L', 600, 400);
+    await strikeAt(600, 400);
+    assert.deepEqual([(await state()).score, (await state()).misses], [120, 0]);
+    await page.evaluate(() => Object.assign(window.klap.world.bugs[0], { x: 600, y: 400, z: 0, state: 'idle', timer: 99 }));
+    await strikeAt(600, 400);
+    assert.deepEqual([(await state()).score, (await state()).specials], [200, 3]);
+  });
+
+  test('a clock fly that completes a combo announces both bonuses', async (t) => {
+    const page = await open(t);
+    await start(page);
+    await only(page, 'clock', 'M', 600, 400);
+    await page.evaluate(() => {
+      const { game, world } = window.klap;
+      game.streak = 2;
+      Object.assign(world.spawn('fly'), { x: 610, y: 410, z: 0, state: 'idle', timer: 99 });
+    });
+    await page.mouse.click(600, 400);
+    assert.equal(await page.textContent('#announcer'), 'Clock fly, plus 5 seconds. Combo, plus 15 seconds');
+  });
+
+  test('the price list fits its label on the smallest phones', async (t) => {
+    for (const locale of ['en-US', 'pl-PL']) {
+      const page = await open(t, { ...PHONE, locale });
+      for (const width of [320, 340, 360, 374, 375]) {
+        await page.setViewportSize({ width, height: 700 });
+        const spare = await page.evaluate(() => {
+          const table = document.querySelector('.prices');
+          const label = table.parentElement;
+          const { paddingRight, borderRightWidth } = getComputedStyle(label);
+          const inner = label.getBoundingClientRect().right - parseFloat(paddingRight) - parseFloat(borderRightWidth);
+          return inner - table.getBoundingClientRect().right;
+        });
+        assert.ok(spare > -0.5, `${locale}, ${width} px: ${spare}`);
+      }
+    }
+  });
+
+  test('the combo bonus in the HUD shrinks after every combo', async (t) => {
+    const page = await open(t);
+    await start(page);
+    const label = () => page.textContent('#hudComboLabel');
+    assert.equal(await label(), 'Combo +15 s');
+    await page.evaluate(() => { window.klap.game.stats.combos = 1; });
+    await page.mouse.click(600, 400);
+    assert.equal(await label(), 'Combo +10 s');
+  });
+
+  test('hits vibrate on a phone until the player turns it off', async (t) => {
+    const page = await open(t, PHONE);
+    await page.evaluate(() => {
+      window.buzzes = [];
+      navigator.vibrate = (p) => window.buzzes.push(p);
+    });
+    const hit = async () => {
+      await only(page, 'fly', 'M', 200, 400);
+      await canStrike(page);
+      await page.touchscreen.tap(200, 400);
+      return page.evaluate(() => window.buzzes.length);
+    };
+    await start(page);
+    assert.equal(await hit(), 1);
+    await page.click('#pauseBtn');
+    await page.click('#pause [data-vibration]');
+    await page.click('#pause [value=resume]');
+    await playing(page);
+    assert.equal(await hit(), 1);
+    await page.reload();
+    assert.equal(await page.isChecked('#menu [data-vibration] input'), false);
+  });
+
+  test('the vibration switch is hidden on a computer', async (t) => {
+    const page = await open(t);
+    assert.equal(await page.isVisible('#menu [data-vibration]'), false);
   });
 
   test('at night a mouse still strikes with a single click', async (t) => {

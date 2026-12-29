@@ -1,26 +1,35 @@
 // Results and settings in localStorage. The nick is the player's unique key
 // (case-insensitive); each player keeps one best result per round length.
-import { DURATION } from './config.js';
-
-const KEY = 'klap.v1';
+const KEY = 'klap.v2';
+// Scores from before the shrinking combo bonus cannot be beaten under the current rules, so v2 starts
+// a new ranking. The old data is only read here and stays in the browser untouched.
+const OLD_KEY = 'klap.v1';
 const MAX_PLAYERS = 100;
 
-/** The first release kept a single best score, always for 60 s rounds. */
-function upgrade(p) {
-  if (p.bests) return p;
-  return { nick: p.nick, games: p.games, last: p.at, bests: { [DURATION.default]: { score: p.best, rounds: p.rounds, at: p.at } } };
+const empty = () => ({ players: {}, settings: {}, lastNick: '', unfinished: {} });
+
+/** Players and settings from the old ranking, without its scores. */
+function fromOld(d) {
+  const players = Object.entries(d.players ?? {})
+    .map(([k, p]) => [k, { nick: p.nick, games: p.games, last: p.last ?? p.at, bests: {} }]);
+  return { ...empty(), players: Object.fromEntries(players), settings: d.settings ?? {}, lastNick: d.lastNick ?? '' };
+}
+
+/** Saved data with any missing or damaged parts left out, so that they cannot stop the game from starting. */
+function intact(d) {
+  const players = Object.entries(d.players ?? {}).filter(([, p]) => p?.bests);
+  return { players: Object.fromEntries(players), settings: d.settings ?? {}, lastNick: d.lastNick ?? '', unfinished: d.unfinished ?? {} };
 }
 
 export function createStore(storage) {
   const read = () => {
     try {
       const d = JSON.parse(storage.getItem(KEY));
-      if (d && typeof d === 'object') {
-        const players = Object.fromEntries(Object.entries(d.players ?? {}).map(([k, p]) => [k, upgrade(p)]));
-        return { players, settings: d.settings ?? {}, lastNick: d.lastNick ?? '', unfinished: d.unfinished ?? {} };
-      }
+      if (d && typeof d === 'object') return intact(d);
+      const old = JSON.parse(storage.getItem(OLD_KEY));
+      if (old && typeof old === 'object') return fromOld(old);
     } catch { /* corrupted or unavailable data: start from scratch */ }
-    return { players: {}, settings: {}, lastNick: '', unfinished: {} };
+    return empty();
   };
   let data = read();
   let blocked = false; // the last write failed, so only the copy in memory is up to date
