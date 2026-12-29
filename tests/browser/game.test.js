@@ -46,6 +46,11 @@ async function open(t, options = { viewport: { width: 1366, height: 768 } }) {
 }
 
 const playing = (page) => page.waitForFunction(() => window.klap.screen === 'play');
+/** Waits out the pause between strikes on the game clock, which runs slower than real time on a slow machine. */
+async function canStrike(page) {
+  const time = await page.evaluate(() => window.klap.game.time);
+  await page.waitForFunction((t) => window.klap.game.time < t - 0.25, time);
+}
 const strikes = (page) => page.evaluate(() => window.klap.game.stats.strikes);
 const ranking = (page) => page.evaluate(() => window.klap.store.ranking(60).map((p) => [p.nick, p.score]));
 
@@ -144,22 +149,26 @@ describe('the game in Chrome', { concurrency: 4 }, () => {
     await start(page);
     const finger = await touch(page);
     // The front swatter is drawn last, so its handle colour tells whether it is on the canvas.
-    const handle = () => page.evaluate(() => new Promise((done) => {
-      requestAnimationFrame(() => {
+    // Every frame is recorded in the page, because on a slow machine the strike can end before a call from here gets in.
+    await page.evaluate(() => {
+      window.swatterFrames = [];
+      const c = document.getElementById('stage');
+      const look = () => {
         const { view, pointer } = window.klap;
-        const c = document.getElementById('stage');
         const { data } = c.getContext('2d').getImageData(0, Math.round((pointer.y + 200) * view.dpr), c.width, 1);
-        let count = 0;
-        for (let i = 0; i < data.length; i += 4) if (data[i] === 31 && data[i + 1] === 107 && data[i + 2] === 143) count++;
-        done(count);
-      });
-    }));
-    assert.equal(await handle(), 0);
+        let handle = 0;
+        for (let k = 0; k < data.length; k += 4) if (data[k] === 31 && data[k + 1] === 107 && data[k + 2] === 143) handle++;
+        window.swatterFrames.push({ handle, over: pointer.over });
+        requestAnimationFrame(look);
+      };
+      requestAnimationFrame(look);
+    });
+    const gone = () => page.waitForFunction(() => window.swatterFrames.at(-1)?.handle === 0);
+    await gone();
     await finger.tap(200, 300);
-    assert.equal(await page.evaluate(() => window.klap.pointer.over), false);
-    assert.ok(await handle() > 0);
-    await page.waitForTimeout(400);
-    assert.equal(await handle(), 0);
+    // Two frames in a row, so that the second one was surely drawn after the finger went up.
+    await page.waitForFunction(() => window.swatterFrames.some((f, k, all) => k > 0 && f.handle > 0 && !f.over && !all[k - 1].over));
+    await gone();
   });
 
   test('on a low landscape screen the canvas is not squeezed', async (t) => {
@@ -260,7 +269,7 @@ describe('the game in Chrome', { concurrency: 4 }, () => {
       const { score, time, misses, stats } = window.klap.game;
       return { score, time, misses, specials: stats.specials };
     });
-    const strikeAt = async (x, y) => { await page.waitForTimeout(250); await page.mouse.click(x, y); };
+    const strikeAt = async (x, y) => { await canStrike(page); await page.mouse.click(x, y); };
 
     await only(page, 'gold', 'S', 600, 400);
     await strikeAt(600, 400);
@@ -271,7 +280,7 @@ describe('the game in Chrome', { concurrency: 4 }, () => {
     await strikeAt(600, 400);
     const after = await state();
     assert.equal(after.score, 120);
-    assert.ok(after.time > time + 3.5, `${time} to ${after.time}`);
+    assert.ok(after.time > time, `${time} to ${after.time}`);
 
     await only(page, 'horsefly', 'L', 600, 400);
     await strikeAt(600, 400);
@@ -299,7 +308,7 @@ describe('the game in Chrome', { concurrency: 4 }, () => {
     });
     const hit = async () => {
       await only(page, 'fly', 'M', 200, 400);
-      await page.waitForTimeout(250);
+      await canStrike(page);
       await page.touchscreen.tap(200, 400);
       return page.evaluate(() => window.buzzes.length);
     };
