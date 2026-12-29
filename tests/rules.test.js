@@ -101,3 +101,20 @@ test('a horsefly that survives brings no points, but counts as a fly in the stri
   assert.deepEqual([withFly.kind, withFly.points, withFly.flies], ['multi', 40, 1]);
   assert.equal(scoreStrike([bug('wasp', 'S')], 1).kind, 'penalty');
 });
+
+test('the queen brings the same points whatever else is under the swatter', () => {
+  const queen = bug('queen', 'XL');
+  const score = (...others) => { const r = scoreStrike([queen, ...others]); return [r.kind, r.points, r.queen]; };
+  assert.deepEqual(score(), ['single', 500, 500]);
+  assert.deepEqual(score(bug('fly', 'M'), bug('fly', 'M')), ['multi', 500 + 40 * 3, 500]);
+  assert.deepEqual(score(bug('wasp', 'S'), bug('fly', 'M')), ['penalty', 480, 500]);
+  assert.equal(scoreStrike([bug('fly', 'M')], 1).queen, 0);
+});
+
+test('opening a parcel is not a miss and keeps the streak, but does not add to it', () => {
+  const r = scoreStrike([], 0, true);
+  assert.deepEqual([r.kind, r.points], ['parcel', 0]);
+  assert.deepEqual(advanceCombo(2, r.kind, 0), { streak: 2, bonusSeconds: 0 });
+  assert.equal(scoreStrike([bug('fly', 'S')], 0, true).kind, 'single');
+  assert.equal(scoreStrike([bug('bee', 'S')], 0, true).kind, 'penalty');
+});

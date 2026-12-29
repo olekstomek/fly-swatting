@@ -38,6 +38,7 @@ round), the daily challenge one for every day.
 | 3 | Meadow | wasps, bees and ladybugs join in (negative points) |
 | 4 | Server room | faster flies that flee a hovering swatter; the horsefly |
 | 5 | Night | darkness, only the area around the swatter is lit |
+| 6 | The queen | the boss: she takes many strikes and calls flies to help her |
 
 - Each round lasts 30 to 120 s, set by the player in 15 s steps (60 s by default).
 - A fly is worth 10, 20 or 30 points depending on its size.
@@ -46,6 +47,12 @@ round), the daily challenge one for every day.
   - clock fly: 20 points and +5 s, leaves after 8 s;
   - horsefly: 80 points, but it takes two strikes. The first one brings no points and only knocks it into the air,
     though it counts as a fly for the multiplier and the streaks.
+- Parcels appear every 11 to 16 s from round 2 on and stay for 6 s. Swatting one starts an upgrade at once and is never a miss:
+  - honey (6 s): a puddle that attracts flies and traps them;
+  - electric swatter (8 s): 30% bigger, and its edges catch flying bugs too;
+  - spray (7 s): bugs move at less than half their speed.
+- The queen needs one strike for every 5 s of the round length, so 12 in a 60 s round. Every second strike she calls three
+  flies. Her fall gives 500 points, whatever else is under the swatter, and 10 more for every second left. It ends the round.
 - Several flies in one strike: the sum times the number of flies, up to ×5.
 - Hitting a protected bug: penalty only, flies from the same strike do not count. The score can go below zero.
 - Three strikes in a row with at least two flies each make a combo: bugs in that round speed up by 12% and you get extra time.
@@ -63,7 +70,7 @@ Phones that support it (Chrome on Android does) vibrate on hits; the switch is i
 
 ## Where things are
 
-- `js/config.js`: numbers to tune (times, bug counts, special bugs, swatter size, points, speeds)
+- `js/config.js`: numbers to tune (times, bug counts, special bugs, upgrades, the queen, swatter size, points, speeds)
 - `js/i18n.js`: all visible text in both languages
 - `js/modes.js`: game modes and daily challenges
 - `js/rules.js`: scoring, combo, miss and idle penalties
@@ -71,6 +78,7 @@ Phones that support it (Chrome on Android does) vibrate on hits; the switch is i
 - `js/scenes.js`, `js/bugs-art.js`, `js/swatter.js`, `js/fx.js`: drawing
 - `js/audio.js`: sound synthesis
 - `js/haptics.js`: vibration patterns
+- `js/upgrades-art.js`: parcels, upgrades and the queen's health bar
 - `js/touch.js`: double tap for the night round
 - `js/store.js`: ranking and unfinished games in `localStorage` (key `klap.v2`; `klap.v1` holds scores from
   before the combo bonus started to shrink)

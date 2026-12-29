@@ -15,6 +15,10 @@ test('a strike vibrates, a miss does not', () => {
   assert.deepEqual(device.calls, [PATTERNS.single]);
 });
 
+test('every kind of strike but a miss has its own pattern', () => {
+  for (const kind of ['single', 'multi', 'hurt', 'penalty', 'parcel']) assert.ok(PATTERNS[kind], kind);
+});
+
 test('nothing vibrates when it is turned off', () => {
   const device = phone();
   const h = new Haptics(device);

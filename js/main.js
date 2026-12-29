@@ -1,11 +1,12 @@
 import {
-  COMBO_TEMPO, COUNTDOWN_STEP, DURATION, MENU_ROUND, POINTS, ROUNDS, STRIKE_COOLDOWN,
+  COMBO_TEMPO, COUNTDOWN_STEP, DURATION, ELECTRIC_SCALE, MENU_ROUND, POINTS, QUEEN_TIME_POINTS, ROUNDS, STRIKE_COOLDOWN, UPGRADES,
 } from './config.js';
 import { MESSAGES, detectLanguage } from './i18n.js';
 import { MODES, planGame } from './modes.js';
 import { advanceCombo, advanceIdle, advanceMisses, comboBonus, isProtected, scoreStrike, worthSaving } from './rules.js';
 import { World, unitFor } from './world.js';
 import { drawBug, drawBugAt, drawBugShadow, drawEyeGlint } from './bugs-art.js';
+import { drawBadges, drawHealth, drawHoney, drawMist, drawParcel, drawSparks } from './upgrades-art.js';
 import { Swatter } from './swatter.js';
 import { Effects } from './fx.js';
 import { SCENES, drawDarkness, drawGlass } from './scenes.js';
@@ -216,6 +217,7 @@ function roundStats() {
     [m.statCombos, s.combos],
     [m.statSpecials, s.specials],
     [m.statLost, s.timePenalties],
+    ...(round.boss ? [[m.statQueen, s.queen ? m.queenDown : m.queenLeft(queenOf(world.bugs).hitsLeft)]] : []),
     ...(Object.keys(round.count).length > 1 ? [[m.statProtected, s.penalties]] : []),
   ];
 }
@@ -308,6 +310,14 @@ const BURST = {
   wasp: PROTECTED_BURST, bee: PROTECTED_BURST, ladybug: PROTECTED_BURST,
 };
 
+/** The swatter of this round, bigger while the electric upgrade works. */
+function currentSwatter() {
+  const { swatter: base } = round;
+  if (!world.active.electric) return base;
+  return { w: base.w * ELECTRIC_SCALE, h: base.h * ELECTRIC_SCALE, color: '#2b7fd1' };
+}
+const queenOf = (bugs) => bugs.find((b) => b.type === 'queen');
+
 function strike() {
   if (screen !== 'play' || cooldown > 0) return;
   cooldown = STRIKE_COOLDOWN;
@@ -315,15 +325,17 @@ function strike() {
   const { x, y } = pointer;
   const { u } = view;
   const inside = settings.side === 'inside';
-  const { hits, hurt, startled } = world.strike(x, y, Swatter.head(round.swatter, u, settings.side));
-  const res = scoreStrike(hits, hurt.length);
+  const cfg = currentSwatter();
+  const electric = Boolean(world.active.electric);
+  const { hits, hurt, opened, startled } = world.strike(x, y, Swatter.head(cfg, u, settings.side));
+  const res = scoreStrike(hits, hurt.length, Boolean(opened));
   const combo = advanceCombo(game.streak, res.kind, game.stats.combos);
-  const missed = advanceMisses(game.misses, res.flies + hurt.length);
+  const missed = res.kind === 'parcel' ? { misses: game.misses, penaltySeconds: 0 } : advanceMisses(game.misses, res.flies + hurt.length);
   const s = game.stats;
   const m = t();
 
   s.strikes++;
-  if (res.flies || hurt.length) s.hits++;
+  if (res.flies || hurt.length || opened) s.hits++;
   s.flies += res.flies;
   s.best = Math.max(s.best, res.flies);
   s.penalties += res.guarded;
@@ -336,6 +348,7 @@ function strike() {
   fx.unword('idle');
 
   sound.slap(inside);
+  if (electric) sound.zap();
   fx.impact(x, y, u, res.kind);
   for (const b of hits) {
     fx.killed(b, u, view.h, view.dpr);
@@ -343,7 +356,7 @@ function strike() {
   }
   for (const b of hurt) fx.burst(b.x, b.y, u, ['#fff3d6', '#ffd45c', '#ffffff'], 16);
 
-  const top = y - round.swatter.h * u * 0.62;
+  const top = y - cfg.h * u * 0.62;
   if (res.kind === 'miss') {
     sound.whoosh();
     fx.word(pick(m.words.miss), x, top, { size: 26, color: '#fff3d6', life: 0.5 });
@@ -352,7 +365,7 @@ function strike() {
     fx.word(pick(m.words.penalty), x, top, { size: 58, color: '#ff8266' });
     fx.word(fmt(res.points), x, y, { size: 46, color: '#ff8266', life: 1.1, tilt: 0, delay: 0.1 });
   } else if (res.points === 0) {
-    fx.word(pick(m.words.hurt), x, top, { size: 46, color: '#fff8e8' }); // only horseflies, none swatted yet
+    if (hurt.length) fx.word(pick(m.words.hurt), x, top, { size: 46, color: '#fff8e8' }); // a horsefly or the queen, not swatted yet
   } else {
     sound.squish(res.flies);
     sound.points(res.multiplier);
@@ -363,7 +376,8 @@ function strike() {
     fx.word(`+${res.points}`, x, y, { size: multi ? 52 : 36, color: '#d6f08a', life: 1, tilt: 0, delay: 0.08 });
     if (multi) fx.word(`×${res.multiplier}`, x + 110 * u, y - 20 * u, { size: 50, color: '#ff9a5c', life: 0.95, delay: 0.14 });
   }
-  if (hurt.length) sound.clang();
+  if (queenOf(hurt)) sound.queenHit();
+  else if (hurt.length) sound.clang();
   if (startled) sound.scatter();
   const said = []; // one strike can bring both bonuses, and the announcer reads only its last text
   if (res.bonusSeconds) {
@@ -371,6 +385,13 @@ function strike() {
     sound.bonusTime();
     fx.word(m.bonusTime(res.bonusSeconds), x, y + 62 * u, { size: 40, color: '#d9b8ff', life: 1.2, delay: 0.2, tilt: 0 });
     said.push(m.clockSaid(res.bonusSeconds));
+  }
+
+  if (opened) {
+    sound.upgrade(opened);
+    fx.word(m.upgrades[opened], x, top - 40 * u, { size: 64, color: '#ffd45c', life: 1, delay: 0.05 });
+    fx.burst(x, y, u, ['#c98d4e', '#e9c790', '#fff3d6'], 24);
+    said.push(m.upgradeSaid[opened]);
   }
 
   if (combo.bonusSeconds) {
@@ -397,6 +418,32 @@ function strike() {
     void out.offsetWidth; // restart the animation
     out.classList.add('bump');
   }
+  const queen = queenOf(hits);
+  if (queen) queenFell(queen, res);
+}
+
+/** The boss round ends at once, and the time left turns into points. `strike` is the score of the last strike. */
+function queenFell(queen, strike) {
+  const m = t();
+  const others = strike.points - strike.queen; // flies or protected bugs under the same strike
+  const points = Math.ceil(game.time) * QUEEN_TIME_POINTS;
+  game.stats.queen = true;
+  game.stats.points += points;
+  game.score += points;
+  refreshHud();
+  setScreen('ending');
+  endTimer = 3;
+  sound.victory();
+  fx.texts = [];
+  haptics.play('combo');
+  fx.burst(queen.x, queen.y, view.u, ['#ffd45c', '#b04a94', '#fff3b0', '#c8321d'], 90, 1.6);
+  fx.confetti(view.w, view.u);
+  fx.word(m.queenFell, view.w / 2, view.h * 0.42, { size: 84, life: 2.8, rise: 0, tilt: -0.05, color: '#ffd45c', delay: 0.3 });
+  const lines = [m.queenPoints(signed(strike.queen)), ...(others ? [m.queenOthers(signed(others))] : []), m.queenTime(signed(points))];
+  lines.forEach((line, i) => {
+    fx.word(line, view.w / 2, view.h * 0.42 + (90 + i * 62) * view.u, { size: 46, life: 2.6, rise: 0, tilt: 0, color: '#d6f08a', delay: 0.5 });
+  });
+  $('announcer').textContent = [m.queenSaid, ...lines].join('. ');
 }
 
 function flash(node) {
@@ -442,6 +489,7 @@ function render() {
   // A lifted finger ends the hover at once, but the strike should still be seen.
   const showSwatter = active && (pointer.over || swatter.striking);
   const inside = settings.side === 'inside' && screen !== 'menu';
+  const cfg = currentSwatter();
 
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.drawImage(background, 0, 0, w, h);
@@ -452,8 +500,9 @@ function render() {
   }
   SCENES[round.scene].animate?.(ctx, w, h, u, fx.reduced ? 0 : sceneTime);
   // From inside the monitor the swatter sits behind the bugs, and dead ones stick to the glass in front of it.
-  if (showSwatter && inside) swatter.draw(ctx, pointer.x, pointer.y, round.swatter, u, 'inside');
+  if (showSwatter && inside) swatter.draw(ctx, pointer.x, pointer.y, cfg, u, 'inside');
   fx.drawBelow(ctx);
+  if (world.honey) drawHoney(ctx, world.honey, world.active.honey ?? 0);
 
   for (const b of world.bugs) { b.belly = inside; drawBugShadow(ctx, b, u); }
   for (const b of world.bugs) if (b.z < 0.4) drawBug(ctx, b);
@@ -461,11 +510,19 @@ function render() {
 
   if (inside) drawGlass(ctx, w, h);
   fx.drawAbove(ctx, u);
-  if (showSwatter && !inside) swatter.draw(ctx, pointer.x, pointer.y, round.swatter, u, 'front');
+  if (showSwatter && !inside) swatter.draw(ctx, pointer.x, pointer.y, cfg, u, 'front');
+  if (showSwatter && world.active.electric) {
+    drawSparks(ctx, pointer.x, pointer.y, Swatter.head(cfg, u, settings.side), u, fx.reduced);
+  }
+  if (world.active.spray) drawMist(ctx, w, h, world.active.spray);
   if (round.dark) {
     drawDarkness(ctx, pointer.x, pointer.y, w, h, u);
     for (const b of world.bugs) drawEyeGlint(ctx, b);
   }
+  if (world.parcel) drawParcel(ctx, world.parcel, sceneTime, fx.reduced); // above the darkness, so it can be found at night
+  drawBadges(ctx, world.active, UPGRADES, w, HUD_HEIGHT);
+  const queen = active && round.boss && queenOf(world.bugs);
+  if (queen) drawHealth(ctx, t().queen, queen.hitsLeft / queen.full, w, HUD_HEIGHT + (w > 620 ? 24 : 78), FONT);
   fx.drawTexts(ctx, u, w, HUD_HEIGHT);
 }
 
@@ -483,8 +540,10 @@ function step(dt) {
   if (!frozen) {
     sceneTime += dt;
     cooldown = Math.max(0, cooldown - dt);
+    const waiting = world.parcel;
     const arrived = world.update(dt, screen === 'play' && pointer.over ? pointer : null);
     if (arrived && screen === 'play') sound.arrival(arrived.type);
+    if (world.parcel && !waiting && screen === 'play') sound.arrival('parcel');
     fx.update(dt);
     swatter.update(dt);
     if (screen === 'count') tickCountdown(dt);
@@ -545,7 +604,7 @@ function renderPrices() {
     cv.setAttribute('aria-hidden', 'true');
     drawBugAt(sketchCanvas(cv, 40, 34), model(type, 'M'), 21, 17, 12, 0);
     th.append(cv, t().bugs[type]);
-    tr.append(th, ...['S', 'M', 'L'].map((s) => el('td', s in pts ? signed(pts[s]) : '')));
+    tr.append(th, ...['S', 'M', 'L'].map((s) => el('td', s in pts ? signed(pts[s]) : s === 'L' && pts.XL ? signed(pts.XL) : '')));
     return tr;
   }));
 }
