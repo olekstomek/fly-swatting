@@ -94,7 +94,10 @@ players can report problems. Both work for everybody only once the repository is
 - `js/touch.js`: double tap for the night round
 - `js/store.js`: ranking, achievements and unfinished games in `localStorage` (key `klap.v2`; `klap.v1` holds scores from
   before the combo bonus started to shrink)
-- `js/main.js`: game flow, controls, menu
+- `js/main.js`: game flow, controls, HUD and the picture on the screen
+- `js/menu.js`: the menu with its settings, ranking, price list and achievements
+- `js/label-art.js`: pictures on the menu and on the introduction to a round
+- `js/app.js`: what the game and the menu share: saved data, settings, sound, texts
 
 Adding `?debug` to the address exposes the game state in the console as `window.klap`.
 
@@ -108,6 +111,9 @@ Deployment is skipped while the repository is private. Once it is public:
 
 The game will be at <https://olekstomek.github.io/fly-swatting/>.
 
-## Font licences
+## Licence
 
-Dela Gothic One and Barlow Semi Condensed, both under SIL OFL 1.1 (see `fonts/`).
+The code is under the [Apache License 2.0](LICENSE). You may use, change and share it, also commercially, as long as you
+keep the licence and the [NOTICE](NOTICE) file, which names this repository as the source, and mark the files you changed.
+
+The fonts have their own licence: Dela Gothic One and Barlow Semi Condensed, both under SIL OFL 1.1 (see `fonts/`).

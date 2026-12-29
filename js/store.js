@@ -8,7 +8,9 @@ const KEY = 'klap.v2';
 // a new ranking. The old data is only read here and stays in the browser untouched.
 const OLD_KEY = 'klap.v1';
 const MAX_PLAYERS = 100;
+const DAY = 86400000; // ms
 const DAILY_KEPT = 14; // days after which the results of a daily challenge are dropped
+const RESUMABLE = 7; // days in which the page of an unfinished game may still come back and finish it
 
 const empty = () => ({ players: {}, settings: {}, lastNick: '', unfinished: {}, progress: {} });
 
@@ -22,10 +24,27 @@ function fromOld(d) {
 /** Saved data with any missing or damaged parts left out, so that they cannot stop the game from starting. */
 function intact(d) {
   const players = Object.entries(d.players ?? {}).filter(([, p]) => p?.bests);
+  const unfinished = Object.entries(d.unfinished ?? {}).filter(([, r]) => r?.nick && Number.isFinite(r.score));
   return {
     players: Object.fromEntries(players), settings: d.settings ?? {}, lastNick: d.lastNick ?? '',
-    unfinished: d.unfinished ?? {}, progress: intactProgress(d.progress),
+    unfinished: Object.fromEntries(unfinished), progress: intactProgress(d.progress),
   };
+}
+
+// The prefix guards against nicks like "__proto__".
+const keyOf = (nick) => `@${normalizeNick(nick).toLocaleLowerCase('pl')}`;
+
+/** An unfinished game as a result. Games saved before the rankings got names have only the round length. */
+const resultOf = (r) => ({ ...r, board: r.board ?? r.seconds });
+
+/** Adds a result to `players` and returns the player. */
+function addResult(players, { nick, score, rounds, board, at }) {
+  const player = players[keyOf(nick)] ??= { nick: normalizeNick(nick), games: 0, bests: {} };
+  const best = player.bests[board];
+  if (!best || score > best.score) player.bests[board] = { score, rounds, at };
+  player.games++;
+  player.last = at;
+  return player;
 }
 
 export function createStore(storage) {
@@ -46,16 +65,25 @@ export function createStore(storage) {
   };
   /** Call before every change: another tab may have written in the meantime. */
   const refresh = () => { if (!blocked) data = read(); };
-  // The prefix guards against nicks like "__proto__".
-  const keyOf = (nick) => `@${normalizeNick(nick).toLocaleLowerCase('pl')}`;
 
-  const ranking = (board) => Object.values(data.players)
+  const own = new Set(); // unfinished games of this very page: they count only for others
+  /**
+   * Players with the unfinished games of other pages counted in. Those games are not turned into results yet,
+   * because such a page may be just another tab, which will finish its game with a different score.
+   */
+  const players = () => {
+    const all = structuredClone(data.players);
+    for (const [id, r] of Object.entries(data.unfinished)) if (!own.has(id)) addResult(all, resultOf(r));
+    return all;
+  };
+
+  const ranking = (board) => Object.values(players())
     .filter((p) => p.bests[board])
     .map((p) => ({ nick: p.nick, ...p.bests[board] }))
     .sort((a, b) => b.score - a.score || a.at - b.at);
 
   const store = {
-    find: (nick) => data.players[keyOf(nick)] ?? null,
+    find: (nick) => players()[keyOf(nick)] ?? null,
     lastNick: () => data.lastNick,
     settings: () => data.settings,
     saveSettings(patch) {
@@ -75,12 +103,9 @@ export function createStore(storage) {
     saveResult(nick, score, rounds, board, now = Date.now()) {
       refresh();
       const key = keyOf(nick);
-      const player = data.players[key] ??= { nick: normalizeNick(nick), games: 0, bests: {} };
-      const prev = player.bests[board];
+      const prev = store.find(nick)?.bests[board];
       const record = !prev || score > prev.score;
-      if (record) player.bests[board] = { score, rounds, at: now };
-      player.games++;
-      player.last = now;
+      const player = addResult(data.players, { nick, score, rounds, board, at: now });
       data.lastNick = player.nick;
 
       const everyone = Object.entries(data.players);
@@ -88,7 +113,7 @@ export function createStore(storage) {
         const [idle] = everyone.filter(([k]) => k !== key).sort(([, a], [, b]) => a.last - b.last)[0];
         delete data.players[idle];
       }
-      const oldest = `daily-${new Date(now - DAILY_KEPT * 86400000).toISOString().slice(0, 10)}`;
+      const oldest = `daily-${new Date(now - DAILY_KEPT * DAY).toISOString().slice(0, 10)}`;
       for (const { bests } of Object.values(data.players)) {
         // The board of this very game stays: a game paused for weeks still shows its ranking when it ends.
         for (const k of Object.keys(bests)) if (k !== board && k.startsWith('daily-') && k < oldest) delete bests[k];
@@ -97,12 +122,14 @@ export function createStore(storage) {
       return { record, rank, saved: write() };
     },
     /**
-     * Keeps the state of a game that the player may not come back to. The next createStore()
-     * turns it into a result, unless dropUnfinished() is called first.
+     * Keeps the state of a game that the player may not come back to. From the next createStore() on it counts
+     * as a result, until dropUnfinished() is called.
      */
     saveUnfinished(id, { nick, score, rounds, board }, now = Date.now()) {
       refresh();
+      own.add(id);
       data.unfinished[id] = { nick, score, rounds, board, at: now };
+      data.lastNick = nick;
       return write();
     },
     dropUnfinished(id) {
@@ -114,8 +141,10 @@ export function createStore(storage) {
   };
 
   for (const [id, r] of Object.entries(data.unfinished)) {
+    if (Date.now() - r.at < RESUMABLE * DAY) continue;
     store.dropUnfinished(id);
-    store.saveResult(r.nick, r.score, r.rounds, r.board ?? r.seconds, r.at);
+    const { nick, score, rounds, board, at } = resultOf(r);
+    store.saveResult(nick, score, rounds, board, at);
   }
   return store;
 }

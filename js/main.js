@@ -1,65 +1,47 @@
+import { SWATTERS, addProgress, doneIn, roundProgress, strikeProgress } from './achievements.js';
+import { $, el, fmt, haptics, roundText, settings, signed, sound, store, t, touchScreen } from './app.js';
 import {
-  ACHIEVEMENTS, SWATTERS, addProgress, canUse, doneIn, reached, roundProgress, strikeProgress,
-} from './achievements.js';
-import {
-  COMBO_TEMPO, COUNTDOWN_STEP, DURATION, ELECTRIC_SCALE, MENU_ROUND, POINTS, QUEEN_TIME_POINTS, ROUNDS, STRIKE_COOLDOWN, UPGRADES,
+  COMBO_TEMPO, COUNTDOWN_STEP, ELECTRIC_SCALE, MENU_ROUND, QUEEN_TIME_POINTS, STRIKE_COOLDOWN, UPGRADES,
 } from './config.js';
-import { MESSAGES, detectLanguage } from './i18n.js';
-import { MODES, planGame } from './modes.js';
+import { drawCast } from './label-art.js';
+import { drawMenuArt, initMenu, refreshMenu, renderMode, setMuted, swapSide } from './menu.js';
+import { planGame } from './modes.js';
 import { accuracy, advanceCombo, advanceIdle, advanceMisses, comboBonus, isProtected, scoreStrike, worthSaving } from './rules.js';
 import { World, unitFor } from './world.js';
-import { drawBug, drawBugAt, drawBugShadow, drawEyeGlint } from './bugs-art.js';
+import { drawBug, drawBugShadow, drawEyeGlint } from './bugs-art.js';
 import { drawBadges, drawHealth, drawHoney, drawMist, drawParcel, drawSparks } from './upgrades-art.js';
-import { Swatter, drawSwatterIcon } from './swatter.js';
+import { Swatter } from './swatter.js';
 import { Effects } from './fx.js';
 import { SCENES, drawDarkness, drawGlass } from './scenes.js';
-import { Sound } from './audio.js';
-import { Haptics } from './haptics.js';
-import { createStore, normalizeNick } from './store.js';
 import { DoubleTap } from './touch.js';
 
-const $ = (id) => document.getElementById(id);
 const pick = (l) => l[Math.floor(Math.random() * l.length)];
-const fmt = (n) => String(n).replace('-', '\u2212');
-const signed = (n) => (n > 0 ? `+${n}` : fmt(n));
 
 const FONT = '"Dela Gothic One", "Arial Black", sans-serif';
 const HUD_HEIGHT = 76;
+const REPAINT_DELAY = 120; // ms without another change of the window size
 
 const canvas = $('stage');
 const ctx = canvas.getContext('2d', { alpha: false });
-const store = createStore(safeStorage());
-const sound = new Sound();
-const haptics = new Haptics(navigator);
 const fx = new Effects(FONT);
 const swatter = new Swatter();
 const doubleTap = new DoubleTap();
-const touchScreen = matchMedia('(any-pointer: coarse)');
 const motion = matchMedia('(prefers-reduced-motion: reduce)');
 const syncMotion = () => { fx.reduced = motion.matches; };
 motion.addEventListener('change', syncMotion);
 syncMotion();
 
-function safeStorage() {
-  try { return window.localStorage; } catch { return { getItem: () => null, setItem: () => { throw new Error('localStorage unavailable'); } }; }
-}
-
 // ---------- state ----------
 const view = { w: 0, h: 0, u: 1, dpr: 1 };
 const pointer = { x: 0, y: 0, over: false };
-const settings = {
-  side: 'front', muted: false, vibration: true, seconds: DURATION.default, mode: 'full', quickRound: ROUNDS[0].scene, swatter: 'classic', language: detectLanguage(navigator.languages),
-  ...store.settings(),
-};
-/** The dictionary of the current language. */
-const t = () => MESSAGES[settings.language] ?? MESSAGES.en;
-const roundText = (r) => t().rounds[r.scene];
 
 /** screen: menu | intro | count | play | ending | paused | summary | final */
 let screen = 'menu';
 let round = MENU_ROUND;
 let world = null;
 let background = null;
+let backgroundStale = true; // render() paints it again
+let repaintTimer = 0;
 let game = null;
 let countdown = 0;
 let endTimer = 0;
@@ -88,13 +70,22 @@ function resize() {
     d.x *= view.w / (old.w || view.w);
     d.y *= view.h / (old.h || view.h);
   }
-  paintBackground();
+  // Painting takes a few frames' time, so while a window is being dragged the old picture is just stretched.
+  clearTimeout(repaintTimer);
+  repaintTimer = setTimeout(repaintBackground, REPAINT_DELAY);
   world?.setBounds(boundsFor());
 }
 
 const boundsFor = () => ({ w: view.w, h: view.h, top: round === MENU_ROUND ? 0 : HUD_HEIGHT });
 
+/** Asks for a new background. However many times it is called, the picture is painted once, in the next frame. */
+function repaintBackground() {
+  clearTimeout(repaintTimer);
+  backgroundStale = true;
+}
+
 function paintBackground() {
+  backgroundStale = false;
   background = document.createElement('canvas');
   background.width = canvas.width;
   background.height = canvas.height;
@@ -107,7 +98,7 @@ function loadRound(next) {
   round = next;
   world = new World(round, boundsFor(), { attractors: SCENES[round.scene].attractors });
   fx.clear();
-  paintBackground();
+  repaintBackground();
   document.documentElement.style.setProperty('--accent', round.color);
 }
 
@@ -139,7 +130,7 @@ function prepareRound() {
   $('introRules').replaceChildren(...rules.map((r) => el('li', r)));
   setScreen('intro');
   $('intro').showModal();
-  drawCast($('introArt'), round.cast);
+  drawCast($('introArt'), round.cast, settings.side === 'inside');
 }
 
 // ---------- achievements ----------
@@ -265,6 +256,14 @@ function roundStats() {
   ];
 }
 
+function fillStats(dl, rows) {
+  dl.replaceChildren(...rows.map(([k, v]) => {
+    const d = el('div');
+    d.append(el('dt', k), el('dd', String(v)));
+    return d;
+  }));
+}
+
 function endRound() {
   fx.texts = [];
   progressed(roundProgress(game.stats, {
@@ -330,9 +329,7 @@ function toMenu() {
   game = null;
   loadRound(MENU_ROUND);
   setScreen('menu');
-  drawHero(); // the window may have changed its size during the game
-  renderTrophiesButton();
-  renderMode(); // the daily challenge may have changed at midnight
+  refreshMenu();
 }
 
 // Esc closes a dialog without a choice (returnValue ''): the default action applies.
@@ -546,6 +543,7 @@ function render() {
   const inside = settings.side === 'inside' && screen !== 'menu';
   const cfg = currentSwatter();
 
+  if (backgroundStale) paintBackground();
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.drawImage(background, 0, 0, w, h);
   if (fx.shake > 0) {
@@ -616,272 +614,6 @@ function step(dt) {
   }
 }
 
-// ---------- menu ----------
-function el(tag, text, cls) {
-  const n = document.createElement(tag);
-  if (text !== undefined) n.textContent = text;
-  if (cls) n.className = cls;
-  return n;
-}
-
-function fillStats(dl, rows) {
-  dl.replaceChildren(...rows.map(([k, v]) => {
-    const d = el('div');
-    d.append(el('dt', k), el('dd', String(v)));
-    return d;
-  }));
-}
-
-function renderBoard() {
-  const { mode, board, seconds, rounds } = planGame(settings, new Date());
-  const m = t();
-  $('boardTitle').textContent = mode === 'daily' ? m.boardDaily : mode === 'quick' ? m.boardQuick(roundText(rounds[0]).name, seconds) : m.board(seconds);
-  const top = store.ranking(board).slice(0, 8);
-  const mine = store.lastNick();
-  $('board').replaceChildren(...(top.length ? top.map((p, i) => {
-    const li = el('li', undefined, p.nick === mine ? 'me' : '');
-    li.append(el('span', `${i + 1}.`), el('span', p.nick, 'who'), el('b', fmt(p.score)));
-    return li;
-  }) : [el('li', t().boardEmpty, 'empty')]));
-}
-
-function sketchCanvas(cv, w, h) {
-  const d = Math.min(window.devicePixelRatio || 1, 2);
-  cv.width = w * d;
-  cv.height = h * d;
-  const c = cv.getContext('2d');
-  c.scale(d, d);
-  return c;
-}
-const model = (type, size, extra = {}) => ({ type, size, z: 0, state: 'walk', phase: 0.8, wing: 0, id: 1, ...extra });
-/** For the labels that teach what is what: the side of the bug that the player will see in the game. */
-const seen = (type, size) => model(type, size, { belly: settings.side === 'inside' });
-
-function renderPrices() {
-  $('prices').replaceChildren(...Object.entries(POINTS).map(([type, pts]) => {
-    const tr = el('tr', undefined, isProtected(type) ? 'minus' : '');
-    const th = el('th');
-    th.scope = 'row';
-    const cv = el('canvas');
-    cv.setAttribute('aria-hidden', 'true');
-    drawBugAt(sketchCanvas(cv, 40, 34), seen(type, 'M'), 21, 17, 12, 0);
-    th.append(cv, t().bugs[type]);
-    tr.append(th, ...['S', 'M', 'L'].map((s) => el('td', s in pts ? signed(pts[s]) : s === 'L' && pts.XL ? signed(pts.XL) : '')));
-    return tr;
-  }));
-}
-
-/** Sunrays behind the label art. */
-function sunburst(c, w, h, cx, cy) {
-  c.fillStyle = 'rgba(255,240,205,0.16)';
-  const R = Math.hypot(w, h);
-  for (let i = 0; i < 18; i++) {
-    const a = (i / 18) * Math.PI * 2;
-    c.beginPath(); c.moveTo(cx, cy);
-    c.lineTo(cx + Math.cos(a) * R, cy + Math.sin(a) * R);
-    c.lineTo(cx + Math.cos(a + 0.17) * R, cy + Math.sin(a + 0.17) * R);
-    c.fill();
-  }
-}
-
-function drawHero() {
-  const cv = $('heroArt');
-  const { clientWidth: w, clientHeight: h } = cv.parentElement;
-  const c = sketchCanvas(cv, w, h);
-  const cx = w * 0.63;
-  const cy = h * 0.42;
-  sunburst(c, w, h, cx, cy);
-  c.fillStyle = '#e8a91c';
-  c.beginPath(); c.arc(cx, cy, h * 0.36, 0, Math.PI * 2); c.fill();
-  c.strokeStyle = '#1d1b1a';
-  c.lineWidth = 3;
-  c.stroke();
-  drawBugAt(c, model('fly', 'S'), cx + 4, cy + 4, h * 0.255, -0.62);
-  drawBugAt(c, model('fly', 'M', { z: 1, wing: 1 }), w * 0.15, h * 0.4, h * 0.075, 0.5);
-  drawBugAt(c, model('fly', 'L', { z: 1, wing: 2 }), w * 0.92, h * 0.86, h * 0.075, -2.4);
-}
-
-function drawCast(cv, cast) {
-  const { clientWidth: w, clientHeight: h } = cv.parentElement;
-  const c = sketchCanvas(cv, w, h);
-  sunburst(c, w, h, w * 0.6, h * 0.5);
-  cast.forEach((type, i) => {
-    const x = w * (cast.length === 1 ? 0.64 : 0.42 + (i * (cast.length === 2 ? 0.36 : 0.44)) / (cast.length - 1));
-    const y = h * (cast.length === 1 ? 0.5 : i % 2 ? 0.36 : 0.6);
-    const r = h * (cast.length === 1 ? 0.3 : cast.length === 2 ? 0.22 : 0.15);
-    c.fillStyle = '#f7ead0';
-    c.beginPath(); c.arc(x, y, r * 1.62, 0, Math.PI * 2); c.fill();
-    c.strokeStyle = '#1d1b1a'; c.lineWidth = 3; c.stroke();
-    drawBugAt(c, seen(type, ['S', 'L', 'M'][i]), x + r * 0.2, y, r, -0.5 + i * 0.25);
-  });
-}
-
-function updateNickHint() {
-  const known = store.find($('nick').value);
-  const hint = $('nickHint');
-  $('nick').removeAttribute('aria-invalid');
-  hint.classList.remove('bad');
-  const best = known?.bests[planGame(settings, new Date()).board]?.score;
-  hint.textContent = known
-    ? t().nickKnown(known.games, best === undefined ? null : fmt(best))
-    : t().nickHint;
-}
-
-$('nick').addEventListener('input', updateNickHint);
-$('startForm').addEventListener('submit', (e) => {
-  e.preventDefault();
-  const nick = normalizeNick($('nick').value);
-  if (!nick) {
-    $('nickHint').textContent = t().nickMissing;
-    $('nickHint').classList.add('bad');
-    $('nick').setAttribute('aria-invalid', 'true');
-    $('nick').focus();
-    return;
-  }
-  sound.unlock();
-  startGame(store.find(nick)?.nick ?? nick);
-});
-
-function setSide(side) {
-  settings.side = side;
-  store.saveSettings({ side });
-  document.querySelector(`input[name="side"][value="${side}"]`).checked = true;
-  renderPrices();
-}
-document.querySelectorAll('input[name="side"]').forEach((r) => r.addEventListener('change', () => setSide(r.value)));
-const swapSide = () => setSide(settings.side === 'inside' ? 'front' : 'inside');
-
-function setMuted(muted) {
-  settings.muted = muted;
-  store.saveSettings({ muted });
-  sound.setMuted(muted);
-  document.querySelector('[data-act="mute"]').setAttribute('aria-pressed', String(muted));
-}
-
-const vibrationBoxes = document.querySelectorAll('[data-vibration] input');
-function setVibration(on) {
-  settings.vibration = on;
-  store.saveSettings({ vibration: on });
-  haptics.on = on;
-  for (const box of vibrationBoxes) box.checked = on;
-}
-vibrationBoxes.forEach((box) => box.addEventListener('change', () => setVibration(box.checked)));
-// Desktop Chrome has the API too, but nothing to vibrate with.
-for (const label of document.querySelectorAll('[data-vibration]')) label.hidden = !(haptics.supported && touchScreen.matches);
-
-// ---------- achievements and swatters in the menu ----------
-function setSwatter(id) {
-  settings.swatter = canUse(id, progressNow()) ? id : 'classic';
-  store.saveSettings({ swatter: settings.swatter });
-}
-
-function renderTrophiesButton() {
-  $('trophiesBtn').textContent = t().trophiesOpen(doneIn(progressNow()).length, Object.keys(ACHIEVEMENTS).length);
-}
-
-function renderTrophies() {
-  const m = t();
-  const progress = progressNow();
-  $('swatterList').replaceChildren(...Object.entries(SWATTERS).map(([id, needs]) => {
-    const label = el('label');
-    const input = el('input');
-    Object.assign(input, { type: 'radio', name: 'swatter', value: id, checked: id === settings.swatter, disabled: !canUse(id, progress) });
-    input.addEventListener('change', () => setSwatter(id));
-    const card = el('span', undefined, 'card');
-    const cv = el('canvas');
-    cv.setAttribute('aria-hidden', 'true');
-    drawSwatterIcon(sketchCanvas(cv, 72, 84), id, 36, 42, 84, '#1f6b8f');
-    card.append(cv, m.swatterNames[id]);
-    if (input.disabled) card.append(el('small', m.achievements[needs].name));
-    label.append(input, card);
-    return label;
-  }));
-  $('trophyList').replaceChildren(...Object.entries(ACHIEVEMENTS).map(([id, { goal }]) => {
-    const now = reached(id, progress);
-    const li = el('li', undefined, now >= goal ? 'done' : '');
-    const text = el('div');
-    text.append(el('b', m.achievements[id].name), el('p', m.achievements[id].how));
-    li.append(text, el('span', `${now}/${goal}`, 'count'));
-    if (now < goal && goal > 1) {
-      const bar = el('progress');
-      Object.assign(bar, { max: goal, value: now });
-      bar.setAttribute('aria-label', m.achievements[id].name);
-      li.append(bar);
-    }
-    return li;
-  }));
-}
-$('trophiesBtn').addEventListener('click', () => {
-  renderTrophies();
-  $('trophies').showModal();
-  $('trophies').scrollTop = 0;
-});
-
-function setSeconds(value) {
-  const { min, max, step } = DURATION;
-  const wanted = Number(value) || DURATION.default;
-  settings.seconds = Math.min(max, Math.max(min, Math.round(wanted / step) * step));
-  store.saveSettings({ seconds: settings.seconds });
-  $('duration').value = settings.seconds;
-  $('durationValue').textContent = t().seconds(settings.seconds);
-  $('duration').setAttribute('aria-valuetext', t().seconds(settings.seconds));
-  renderMode();
-}
-/** Everything in the menu that depends on the mode, the round and the length. */
-function renderMode() {
-  const { mode, seconds, rounds, challenge } = planGame(settings, new Date());
-  const m = t();
-  const scene = roundText(rounds[0]).name;
-  $('quickRow').hidden = mode !== 'quick';
-  $('durationRow').hidden = mode === 'daily';
-  $('lead').textContent = mode === 'daily' ? m.leadDaily(m.challenges[challenge].name, scene, m.challenges[challenge].rule, seconds)
-    : mode === 'quick' ? m.leadQuick(seconds) : m.lead(seconds);
-  renderBoard();
-  updateNickHint();
-}
-
-function setMode(patch) {
-  Object.assign(settings, patch);
-  if (!MODES.includes(settings.mode)) settings.mode = 'full';
-  if (!ROUNDS.some((r) => r.scene === settings.quickRound)) settings.quickRound = ROUNDS[0].scene;
-  store.saveSettings({ mode: settings.mode, quickRound: settings.quickRound });
-  document.querySelector(`input[name="mode"][value="${settings.mode}"]`).checked = true;
-  $('quickRound').value = settings.quickRound;
-  renderMode();
-}
-document.querySelectorAll('input[name="mode"]').forEach((r) => r.addEventListener('change', () => setMode({ mode: r.value })));
-$('quickRound').addEventListener('change', () => setMode({ quickRound: $('quickRound').value }));
-
-$('duration').addEventListener('input', () => setSeconds($('duration').value));
-
-/** Fills every piece of static text; the rest is read from t() when it is shown. */
-function setLanguage(language) {
-  settings.language = MESSAGES[language] ? language : 'en';
-  const m = t();
-  document.documentElement.lang = settings.language;
-  document.title = m.docTitle;
-  document.querySelector('meta[name="description"]').content = m.docDescription;
-  for (const n of document.querySelectorAll('[data-i18n]')) n.textContent = m[n.dataset.i18n];
-  for (const n of document.querySelectorAll('[data-i18n-label]')) n.setAttribute('aria-label', m[n.dataset.i18nLabel]);
-  for (const b of document.querySelectorAll('[data-language]')) {
-    b.setAttribute('aria-pressed', String(b.dataset.language === settings.language));
-  }
-  renderPrices();
-  renderTrophiesButton();
-  $('quickRound').replaceChildren(...ROUNDS.map((r) => {
-    const o = el('option', roundText(r).name);
-    o.value = r.scene;
-    return o;
-  }));
-  $('quickRound').value = settings.quickRound;
-  setSeconds(settings.seconds);
-  paintBackground();
-}
-document.querySelectorAll('[data-language]').forEach((b) => b.addEventListener('click', () => {
-  setLanguage(b.dataset.language);
-  store.saveSettings({ language: settings.language });
-}));
-
 // ---------- controls ----------
 window.addEventListener('pointermove', (e) => {
   pointer.x = e.clientX;
@@ -917,7 +649,7 @@ window.addEventListener('blur', pauseGame);
 // A hidden tab can be killed without another event, which is common on phones.
 document.addEventListener('visibilitychange', () => { if (document.hidden) { pauseGame(); keepUnfinished(); } else if (screen === 'menu') renderMode(); });
 window.addEventListener('pagehide', keepUnfinished);
-window.addEventListener('resize', () => { resize(); if (screen === 'menu') drawHero(); });
+window.addEventListener('resize', () => { resize(); if (screen === 'menu') drawMenuArt(); });
 
 // ---------- start ----------
 view.w = 0;
@@ -925,14 +657,7 @@ loadInitial();
 function loadInitial() {
   resize();
   loadRound(MENU_ROUND);
-  $('nick').value = store.lastNick();
-  setSide(settings.side === 'inside' ? 'inside' : 'front');
-  setMuted(Boolean(settings.muted));
-  setVibration(Boolean(settings.vibration));
-  setMode({});
-  setSwatter(settings.swatter);
-  setLanguage(settings.language);
-  drawHero();
+  initMenu({ onPlay: startGame, onLanguage: repaintBackground });
   setScreen('menu');
   requestAnimationFrame(frame);
 }
@@ -942,7 +667,7 @@ Promise.all([
   document.fonts.load(`40px ${FONT}`, 'SWATŁĄ0'),
   document.fonts.load('700 16px "Barlow Semi Condensed"', 'DŻEMA'),
   document.fonts.load('500 16px "Barlow Semi Condensed"', 'ąłA'),
-]).then(paintBackground).catch(() => {});
+]).then(repaintBackground).catch(() => {});
 
 // Game state for the console and browser tests, only with ?debug in the address.
 if (new URLSearchParams(location.search).has('debug')) {
