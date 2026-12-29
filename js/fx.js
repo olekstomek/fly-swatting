@@ -68,6 +68,7 @@ export class Effects {
         bug: { ...bug, dead: true, state: 'dead', z: 0 }, x: bug.x, y: bug.y, rot: bug.heading,
         vx: rand(-130, 130) * u, vy: rand(-420, -180) * u, vr: rand(-9, 9),
         floor: floor - bug.r * rand(0.5, 1.5), bounces: 0, g: 1700 * u, dpr,
+        stuck: bug.belly ? 0.18 : 0, // squashed against the glass for a moment before it drops
       });
       if (splat) this.addDecal(bug, bug.x, bug.y, { splat: true, dpr, ghost: true });
     } else {
@@ -95,6 +96,7 @@ export class Effects {
     this.rings = this.rings.filter((r) => r.t < 1);
 
     for (const f of this.falling) {
+      if ((f.stuck -= dt) > 0) continue;
       f.vy += f.g * dt; f.x += f.vx * dt; f.y += f.vy * dt; f.rot += f.vr * dt;
       if (f.y > f.floor && f.vy > 0) {
         f.y = f.floor; f.vy *= -0.32; f.vx *= 0.5; f.vr *= 0.4;

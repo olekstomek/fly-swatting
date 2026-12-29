@@ -1,6 +1,6 @@
 // The swatter: drawing and strike animation.
 // side 'front'  = on the player's side, hits the screen (drawn above the bugs),
-// side 'inside' = in the monitor, hits the glass from within (mirrored, below the bugs).
+// side 'inside' = in the monitor, flies up from the scene and hits the glass from within (mirrored, below the bugs).
 export const TILT = 0.36;
 
 export class Swatter {
@@ -29,7 +29,7 @@ export class Swatter {
   draw(c, x, y, cfg, u, side, style = 'classic') {
     const p = this.press;
     const inside = side === 'inside';
-    const scale = inside ? 0.86 + 0.14 * p : 1.13 - 0.13 * p;
+    const scale = inside ? 0.8 + 0.2 * p : 1.13 - 0.13 * p;
     const { w, h, angle } = Swatter.head(cfg, u, side);
 
     if (!inside) {
@@ -40,6 +40,20 @@ export class Swatter {
       c.translate(x + (6 + 26 * lift) * u, y + (8 + 36 * lift) * u);
       c.rotate(angle);
       paint(c, w, h, u, '#120c08', true, style, p);
+      c.restore();
+    } else {
+      // The shadow stays on the scene: it moves away and blurs as the swatter leaves for the glass.
+      c.save();
+      c.globalAlpha = 0.09 - 0.025 * p;
+      c.translate(x + (9 + 15 * p) * u, y + (13 + 21 * p) * u);
+      c.rotate(angle);
+      c.scale(scale, scale);
+      for (const k of [-1, 0, 1]) {
+        c.save();
+        c.translate(k * (2 + 5 * p) * u, k * (1 + 3 * p) * u);
+        paint(c, w, h, u, '#120c08', true, style, p);
+        c.restore();
+      }
       c.restore();
     }
     c.save();

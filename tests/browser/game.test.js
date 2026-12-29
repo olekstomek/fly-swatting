@@ -362,6 +362,55 @@ describe('the game in Chrome', { concurrency: 4 }, () => {
     assert.deepEqual([(await state()).score, (await state()).specials], [200, 3]);
   });
 
+  test('from inside the monitor the bugs show their bellies, also when they are dead', async (t) => {
+    const page = await open(t);
+    const prices = () => page.evaluate(() => [...document.querySelectorAll('#prices canvas')].map((c) => c.toDataURL()));
+    const backs = await prices();
+    await page.check('[name=side][value=inside]', { force: true });
+    const bellies = await prices();
+    assert.ok(bellies.length > 0 && bellies.every((image, i) => image !== backs[i]), 'the price list shows the same side as the game');
+    await start(page);
+    await only(page, 'fly', 'M', 600, 400);
+    await page.mouse.click(600, 400);
+    const killed = () => page.evaluate(() => {
+      const { stats } = window.klap.game;
+      const { falling, decals } = window.klap.fx;
+      return { flies: stats.flies, marks: decals.length, bellies: falling.every((f) => f.bug.belly) };
+    });
+    assert.deepEqual(await killed(), { flies: 1, marks: 1, bellies: true });
+    await page.keyboard.press('m');
+    await only(page, 'fly', 'M', 200, 600);
+    await page.waitForFunction(() => window.klap.world.bugs[0].belly === false);
+  });
+
+  test('from below, protected bugs keep their colours', async (t) => {
+    const page = await open(t);
+    /** Share of the bug's pixels that pass for the given colour. */
+    const share = (type, colour) => page.evaluate(async ([type, colour]) => {
+      const { drawBugAt } = await import('/js/bugs-art.js');
+      const is = {
+        red: (r, g, b) => r > 150 && g < 110 && b < 90,
+        yellow: (r, g, b) => r > 200 && g > 130 && b < 70,
+      }[colour];
+      const c = new OffscreenCanvas(200, 200).getContext('2d');
+      drawBugAt(c, { type, size: 'M', state: 'walk', z: 0, phase: 1, wing: 0, hitsLeft: 1, belly: true }, 100, 100, 40, 0);
+      const { data } = c.getImageData(0, 0, 200, 200);
+      let all = 0;
+      let match = 0;
+      for (let k = 0; k < data.length; k += 4) {
+        if (data[k + 3] < 200) continue;
+        all++;
+        if (is(data[k], data[k + 1], data[k + 2])) match++;
+      }
+      return match / all;
+    }, [type, colour]);
+    assert.ok(await share('ladybug', 'red') > 0.25);
+    assert.ok(await share('fly', 'red') < 0.1);
+    assert.ok(await share('wasp', 'yellow') > 0.15);
+    assert.ok(await share('bee', 'yellow') > 0.15);
+    assert.ok(await share('fly', 'yellow') < 0.02);
+  });
+
   test('a clock fly that completes a combo announces both bonuses', async (t) => {
     const page = await open(t);
     await start(page);

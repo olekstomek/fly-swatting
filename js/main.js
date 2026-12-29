@@ -405,7 +405,7 @@ function strike() {
   if (electric) sound.zap();
   fx.impact(x, y, u, res.kind);
   for (const b of hits) {
-    fx.killed(b, u, view.h, view.dpr);
+    fx.killed({ ...b, belly: inside }, u, view.h, view.dpr);
     fx.burst(b.x, b.y, u, BURST[b.type] ?? BURST.fly, b.type === 'gold' ? 40 : 12);
   }
   for (const b of hurt) fx.burst(b.x, b.y, u, ['#fff3d6', '#ffd45c', '#ffffff'], 16);
@@ -560,8 +560,10 @@ function render() {
   if (world.honey) drawHoney(ctx, world.honey, world.active.honey ?? 0);
 
   for (const b of world.bugs) { b.belly = inside; drawBugShadow(ctx, b, u); }
-  for (const b of world.bugs) if (b.z < 0.4) drawBug(ctx, b);
-  for (const b of world.bugs) if (b.z >= 0.4) drawBug(ctx, b);
+  // Flying bugs are closer to the player, but from inside the monitor it is the walking ones that sit on the glass.
+  const flying = world.bugs.filter((b) => b.z >= 0.4);
+  const walking = world.bugs.filter((b) => b.z < 0.4);
+  for (const b of inside ? [...flying, ...walking] : [...walking, ...flying]) drawBug(ctx, b);
 
   if (inside) drawGlass(ctx, w, h);
   fx.drawAbove(ctx, u);
@@ -649,6 +651,8 @@ function sketchCanvas(cv, w, h) {
   return c;
 }
 const model = (type, size, extra = {}) => ({ type, size, z: 0, state: 'walk', phase: 0.8, wing: 0, id: 1, ...extra });
+/** For the labels that teach what is what: the side of the bug that the player will see in the game. */
+const seen = (type, size) => model(type, size, { belly: settings.side === 'inside' });
 
 function renderPrices() {
   $('prices').replaceChildren(...Object.entries(POINTS).map(([type, pts]) => {
@@ -657,7 +661,7 @@ function renderPrices() {
     th.scope = 'row';
     const cv = el('canvas');
     cv.setAttribute('aria-hidden', 'true');
-    drawBugAt(sketchCanvas(cv, 40, 34), model(type, 'M'), 21, 17, 12, 0);
+    drawBugAt(sketchCanvas(cv, 40, 34), seen(type, 'M'), 21, 17, 12, 0);
     th.append(cv, t().bugs[type]);
     tr.append(th, ...['S', 'M', 'L'].map((s) => el('td', s in pts ? signed(pts[s]) : s === 'L' && pts.XL ? signed(pts.XL) : '')));
     return tr;
@@ -705,7 +709,7 @@ function drawCast(cv, cast) {
     c.fillStyle = '#f7ead0';
     c.beginPath(); c.arc(x, y, r * 1.62, 0, Math.PI * 2); c.fill();
     c.strokeStyle = '#1d1b1a'; c.lineWidth = 3; c.stroke();
-    drawBugAt(c, model(type, ['S', 'L', 'M'][i]), x + r * 0.2, y, r, -0.5 + i * 0.25);
+    drawBugAt(c, seen(type, ['S', 'L', 'M'][i]), x + r * 0.2, y, r, -0.5 + i * 0.25);
   });
 }
 
@@ -739,6 +743,7 @@ function setSide(side) {
   settings.side = side;
   store.saveSettings({ side });
   document.querySelector(`input[name="side"][value="${side}"]`).checked = true;
+  renderPrices();
 }
 document.querySelectorAll('input[name="side"]').forEach((r) => r.addEventListener('change', () => setSide(r.value)));
 const swapSide = () => setSide(settings.side === 'inside' ? 'front' : 'inside');
