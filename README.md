@@ -94,7 +94,10 @@ players can report problems. Both work for everybody only once the repository is
 - `js/touch.js`: double tap for the night round
 - `js/store.js`: ranking, achievements and unfinished games in `localStorage` (key `klap.v2`; `klap.v1` holds scores from
   before the combo bonus started to shrink)
-- `js/main.js`: game flow, controls, menu
+- `js/main.js`: game flow, controls, HUD and the picture on the screen
+- `js/menu.js`: the menu with its settings, ranking, price list and achievements
+- `js/label-art.js`: pictures on the menu and on the introduction to a round
+- `js/app.js`: what the game and the menu share: saved data, settings, sound, texts
 
 Adding `?debug` to the address exposes the game state in the console as `window.klap`.
 
