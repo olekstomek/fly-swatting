@@ -80,5 +80,8 @@ export function advanceIdle(idle, dt, limit) {
   return { idle: next, penaltySeconds: 0, warning: newSecond && left <= IDLE_WARNING ? left : 0 };
 }
 
+/** Strikes that hit something, in whole percent as the player sees it, or null without any strike. */
+export const accuracy = ({ strikes, hits }) => (strikes ? Math.round((hits / strikes) * 100) : null);
+
 /** Is there anything to lose if the player leaves now? A new round starts with zero strikes. */
 export const worthSaving = (game) => Boolean(game && (game.results.length || game.stats?.strikes));

@@ -163,7 +163,6 @@ function paintNewspaper(c, w, h, u, color, flat, alpha) {
   c.globalAlpha *= alpha;
   c.fillStyle = '#f4efe2';
   c.fill();
-  c.restore();
   c.fillStyle = '#1d1b1a';
   c.fillRect(-w * 0.42, -h * 0.42, w * 0.84, h * 0.13);
   c.fillStyle = 'rgba(29,27,26,0.55)';
@@ -173,6 +172,7 @@ function paintNewspaper(c, w, h, u, color, flat, alpha) {
   }
   c.fillStyle = color;
   c.fillRect(w * 0.04, -h * 0.2, w * 0.38, h * 0.25);
+  c.restore();
   c.strokeStyle = '#6e675a';
   c.lineWidth = 5 * u;
   c.strokeRect(-w / 2, -h / 2, w, h);

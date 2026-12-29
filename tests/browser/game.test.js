@@ -483,6 +483,55 @@ describe('the game in Chrome', { concurrency: 4 }, () => {
     assert.equal(await page.textContent('#finalNew'), 'New: In the red');
   });
 
+  test('the summary lists what its round unlocked, even in the last moment', async (t) => {
+    const page = await open(t);
+    await start(page);
+    await only(page, 'fly', 'S', 600, 400);
+    await page.evaluate(() => {
+      window.klap.game.stats.combos = 4; // counted when the round ends
+      const options = { button: 0, clientX: 600, clientY: 400 };
+      document.querySelector('#stage').dispatchEvent(new PointerEvent('pointerdown', options));
+      window.klap.game.time = 0.001;
+    });
+    await page.waitForSelector('#summary[open]');
+    assert.equal(await page.textContent('#summaryNew'), 'New: First blood, On a roll');
+    assert.ok(await page.isVisible('#summaryNew'));
+    await page.click('#summary .btn');
+    await page.click('#intro .btn');
+    await playing(page);
+    await page.evaluate(() => { window.klap.game.time = 0.01; });
+    await page.waitForSelector('#summary[open]');
+    assert.ok(await page.isHidden('#summaryNew')); // nothing new in the second round
+  });
+
+  test('a damaged choice of the swatter does not stop the game from starting', async (t) => {
+    const page = await open(t);
+    await page.evaluate(() => window.klap.store.saveSettings({ swatter: 'toString' }));
+    await page.reload();
+    await page.click('#trophiesBtn');
+    assert.ok(await page.isChecked('[name=swatter][value=classic]'));
+  });
+
+  test('a raised solid swatter lets the player see what is under it', async (t) => {
+    const page = await open(t);
+    const opaque = await page.evaluate(async () => {
+      const { Swatter } = await import('/js/swatter.js');
+      const cfg = { w: 150, h: 172, color: '#c8321d' };
+      const count = (style, side) => {
+        const c = new OffscreenCanvas(400, 400).getContext('2d');
+        const { angle } = Swatter.head(cfg, 1, side);
+        c.translate(200, 200);
+        c.rotate(-angle); // the head comes out upright
+        new Swatter().draw(c, 0, 0, cfg, 1, side, style);
+        // The middle of the head, without the outline
+        const { data } = c.getImageData(200 - cfg.w * 0.3, 200 - cfg.h * 0.39, cfg.w * 0.6, cfg.h * 0.78);
+        return data.filter((v, i) => i % 4 === 3 && v === 255).length;
+      };
+      return ['slipper', 'pan', 'newspaper'].flatMap((style) => ['front', 'inside'].map((side) => [style, side, count(style, side)]));
+    });
+    assert.deepEqual(opaque.filter(([, , n]) => n > 0), []);
+  });
+
   test('the combo bonus in the HUD shrinks after every combo', async (t) => {
     const page = await open(t);
     await start(page);

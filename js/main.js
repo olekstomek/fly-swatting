@@ -6,7 +6,7 @@ import {
 } from './config.js';
 import { MESSAGES, detectLanguage } from './i18n.js';
 import { MODES, planGame } from './modes.js';
-import { advanceCombo, advanceIdle, advanceMisses, comboBonus, isProtected, scoreStrike, worthSaving } from './rules.js';
+import { accuracy, advanceCombo, advanceIdle, advanceMisses, comboBonus, isProtected, scoreStrike, worthSaving } from './rules.js';
 import { World, unitFor } from './world.js';
 import { drawBug, drawBugAt, drawBugShadow, drawEyeGlint } from './bugs-art.js';
 import { drawBadges, drawHealth, drawHoney, drawMist, drawParcel, drawSparks } from './upgrades-art.js';
@@ -123,6 +123,7 @@ function prepareRound() {
   game.streak = 0;
   game.misses = 0;
   game.idle = 0;
+  game.unlockedBefore = game.unlocked.length;
   game.stats = { points: 0, strikes: 0, hits: 0, flies: 0, best: 0, combos: 0, timePenalties: 0, penalties: 0, specials: 0 };
   refreshHud(true);
   $('introNo').textContent = game.rounds.length > 1 ? round.id : '';
@@ -166,6 +167,12 @@ function progressed(more) {
     fx.word(t().unlocked(name), view.w / 2, view.h * 0.86 - (names.length - 1 - i) * 46, { size: 40, color: '#ffd45c', life: 2.4, rise: 10, tilt: 0, delay: 0.3 });
   });
   $('achieved').textContent = t().unlocked(names.join(', '));
+}
+
+/** Lists achievements in a dialog. The words over the game are gone or covered by then. */
+function showUnlocked(node, ids) {
+  node.hidden = !ids.length;
+  node.textContent = t().unlocked(ids.map(unlockedName).join(', '));
 }
 
 function saveProgress() {
@@ -248,7 +255,7 @@ function roundStats() {
   const m = t();
   return [
     [m.statFlies, s.flies],
-    [m.statAccuracy, s.strikes ? `${Math.round((s.hits / s.strikes) * 100)}%` : m.statNone],
+    [m.statAccuracy, s.strikes ? `${accuracy(s)}%` : m.statNone],
     [m.statBest, s.best],
     [m.statCombos, s.combos],
     [m.statSpecials, s.specials],
@@ -272,6 +279,7 @@ function endRound() {
   $('summaryTitle').textContent = m.roundOver(roundText(round).name);
   $('summaryPoints').textContent = signed(game.stats.points);
   fillStats($('summaryStats'), [...roundStats(), [m.statTotal, fmt(game.score)]]);
+  showUnlocked($('summaryNew'), game.unlocked.slice(game.unlockedBefore));
   $('summaryNext').textContent = last ? m.seeResult : m.next(roundText(game.rounds[game.index + 1]).name);
   setScreen('summary');
   $('summary').showModal();
@@ -298,8 +306,7 @@ function finishGame() {
       ? m.newRecord(game.nick, res.rank)
       : m.oldRecord(game.nick, fmt(store.find(game.nick).bests[game.board].score));
   fillStats($('finalRounds'), game.rounds.length === 1 ? roundStats() : game.results.map((r) => [m.rounds[r.scene].name, signed(r.points)]));
-  $('finalNew').hidden = !game.unlocked.length;
-  $('finalNew').textContent = m.unlocked(game.unlocked.map(unlockedName).join(', '));
+  showUnlocked($('finalNew'), game.unlocked);
   setScreen('final');
   $('final').showModal();
   if (res.record && game.score > 0) { fx.confetti(view.w, view.u); sound.combo(); }

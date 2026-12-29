@@ -1,6 +1,7 @@
 // Achievements and the swatters they unlock. No DOM (see tests/achievements.test.js).
 // Everything is worked out from the player's progress, so a new achievement also counts what was done before.
 // Names and descriptions are in i18n.js.
+import { accuracy } from './rules.js';
 
 const MAX = ['strike', 'roundCombos']; // best single result
 const SETS = ['days']; // different values seen so far
@@ -47,10 +48,11 @@ export const intactProgress = (p) => Object.fromEntries(Object.entries(p ?? {})
 export const reached = (id, progress) => Math.min(ACHIEVEMENTS[id].goal, ACHIEVEMENTS[id].value(progress) ?? 0);
 export const isDone = (id, progress) => reached(id, progress) >= ACHIEVEMENTS[id].goal;
 export const doneIn = (progress) => Object.keys(ACHIEVEMENTS).filter((id) => isDone(id, progress));
-export const canUse = (swatter, progress) => swatter in SWATTERS && (!SWATTERS[swatter] || isDone(SWATTERS[swatter], progress));
+export const canUse = (swatter, progress) => Object.hasOwn(SWATTERS, swatter)
+  && (!SWATTERS[swatter] || isDone(SWATTERS[swatter], progress));
 
-const SHARP = { strikes: 15, share: 0.9 };
-const CLEAN_FLIES = 10;
+export const SHARP = { strikes: 15, accuracy: 90 };
+export const CLEAN_FLIES = 10;
 
 /** What one strike adds. */
 export function strikeProgress({ hits, flies, opened }) {
@@ -67,7 +69,7 @@ export function strikeProgress({ hits, flies, opened }) {
 export function roundProgress(stats, { guarded, day }) {
   return {
     roundCombos: stats.combos,
-    sharp: stats.strikes >= SHARP.strikes && stats.hits / stats.strikes >= SHARP.share ? 1 : 0,
+    sharp: stats.strikes >= SHARP.strikes && accuracy(stats) >= SHARP.accuracy ? 1 : 0,
     clean: guarded && stats.flies >= CLEAN_FLIES && !stats.penalties ? 1 : 0,
     ...(day ? { days: [day] } : {}),
   };

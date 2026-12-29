@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  ACHIEVEMENTS, SWATTERS, addProgress, canUse, doneIn, isDone, reached, roundProgress, strikeProgress,
+  ACHIEVEMENTS, CLEAN_FLIES, SHARP, SWATTERS, addProgress, canUse, doneIn, isDone, reached, roundProgress, strikeProgress,
 } from '../js/achievements.js';
 import { MESSAGES } from '../js/i18n.js';
+import { accuracy } from '../js/rules.js';
 
 const strike = (types, opened) => strikeProgress({ hits: types.map((type) => ({ type })), flies: types.length, opened });
 const all = (list) => list.reduce(addProgress, {});
@@ -11,7 +12,7 @@ const all = (list) => list.reduce(addProgress, {});
 test('a new player has no achievements and only the classic swatter', () => {
   assert.deepEqual(doneIn({}), []);
   assert.deepEqual(Object.keys(SWATTERS).filter((s) => canUse(s, {})), ['classic']);
-  assert.equal(canUse('unknown', {}), false);
+  for (const id of ['unknown', 'toString', 'constructor']) assert.equal(canUse(id, {}), false, id);
 });
 
 test('flies add up over many strikes, while flies in one strike do not', () => {
@@ -39,6 +40,16 @@ test('round achievements need enough strikes and flies', () => {
   assert.ok(!done({}, { guarded: false }).includes('friend'));
 });
 
+test('the accuracy that the player sees is the one that counts', () => {
+  const sharp = (strikes, hits) => {
+    const stats = { combos: 0, strikes, hits, flies: 0, penalties: 0 };
+    return [accuracy(stats), isDone('sharp', roundProgress(stats, {}))];
+  };
+  assert.deepEqual(sharp(48, 43), [90, true]); // 89.58%
+  assert.deepEqual(sharp(19, 17), [89, false]); // 89.47%
+  assert.equal(accuracy({ strikes: 0, hits: 0 }), null);
+});
+
 test('the daily challenge counts once a day', () => {
   const day = (d) => roundProgress({ combos: 0, strikes: 0, hits: 0, flies: 0, penalties: 0 }, { day: d });
   assert.equal(reached('regular', all([day('2026-01-01'), day('2026-01-01'), day('2026-01-02')])), 2);
@@ -51,4 +62,12 @@ test('every achievement and swatter has texts in both languages and every swatte
     assert.deepEqual(Object.keys(m.swatterNames), Object.keys(SWATTERS));
   }
   for (const [id, needs] of Object.entries(SWATTERS)) assert.ok(id === 'classic' || needs in ACHIEVEMENTS, id);
+});
+
+test('descriptions of the round achievements give the limits that the code checks', () => {
+  const numbers = (text) => text.match(/\d+/g).map(Number);
+  for (const { achievements } of Object.values(MESSAGES)) {
+    assert.deepEqual(numbers(achievements.sharp.how), [SHARP.strikes, SHARP.accuracy]);
+    assert.deepEqual(numbers(achievements.friend.how), [CLEAN_FLIES]);
+  }
 });
