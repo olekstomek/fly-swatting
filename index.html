@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SWAT! The fly swatting game</title>
+  <meta name="description" content="Five rounds, one swatter and a lot of flies. A browser game.">
+  <meta name="theme-color" content="#c8321d">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="preload" href="fonts/dela-gothic-one-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="css/style.css">
+  <script type="module" src="js/main.js"></script>
+</head>
+<body data-screen="menu">
+  <canvas id="stage" data-i18n-label="stage"></canvas>
+
+  <header id="hud" hidden>
+    <div class="hud-score">
+      <span id="hudNick" class="hud-small"></span>
+      <span><output id="hudScore" class="hud-big">0</output> <span class="hud-unit" data-i18n="points">pts</span></span>
+    </div>
+    <div class="hud-time">
+      <div class="match" id="match" aria-hidden="true"><i class="match-burnt"></i><i class="match-stick"></i><i class="match-head"></i><i class="match-flame"></i></div>
+      <output id="hudTime" class="hud-big">60</output>
+    </div>
+    <div class="hud-streaks">
+      <div id="hudCombo" role="img">
+        <span class="hud-small" data-i18n="hudCombo">Combo</span>
+        <span class="pips"><i></i><i></i><i></i></span>
+      </div>
+      <div id="hudMiss" role="img">
+        <span class="hud-small" data-i18n="hudMiss">Misses</span>
+        <span class="pips"><i></i><i></i><i></i></span>
+      </div>
+    </div>
+    <div class="hud-round"><span class="hud-small" id="hudRoundNo"></span><span id="hudRoundName"></span></div>
+    <div class="hud-buttons">
+      <button type="button" class="chip" data-act="side" data-i18n-label="switchSide">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M9 7 4 12l5 5M15 7l5 5-5 5"/></svg></button>
+      <button type="button" class="chip" data-act="mute" aria-pressed="false" data-i18n-label="mute">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9z"/><path class="wave" d="M16.5 8.5a5 5 0 0 1 0 7M19 6a9 9 0 0 1 0 12"/><path class="cross" d="m16.5 9.5 5 5m0-5-5 5"/></svg></button>
+      <button type="button" class="chip" id="pauseBtn" data-i18n-label="pause">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5v14M15 5v14"/></svg></button>
+    </div>
+  </header>
+
+  <main id="menu">
+    <section class="label label-hero" aria-labelledby="title">
+      <div class="label-art">
+        <canvas id="heroArt" aria-hidden="true"></canvas>
+        <div class="languages" role="group" data-i18n-label="language">
+          <button type="button" data-language="en" lang="en" aria-label="English">EN</button>
+          <button type="button" data-language="pl" lang="pl" aria-label="Polski">PL</button>
+        </div>
+        <h1 id="title" data-i18n="title">SWAT!</h1>
+      </div>
+      <p class="lead" id="lead"></p>
+      <form id="startForm" novalidate>
+        <label for="nick" data-i18n="nick">Your nick</label>
+        <div class="nick-row">
+          <input id="nick" name="nick" maxlength="16" autocomplete="nickname" spellcheck="false" aria-describedby="nickHint">
+          <button class="btn" type="submit" data-i18n="play">Play</button>
+        </div>
+        <p id="nickHint" class="hint" aria-live="polite"></p>
+        <div class="duration">
+          <label for="duration" data-i18n="duration">Round length</label>
+          <output id="durationValue" for="duration"></output>
+          <input id="duration" type="range" min="30" max="120" step="15" value="60">
+        </div>
+        <fieldset class="side">
+          <legend data-i18n="side">The swatter strikes</legend>
+          <label><input type="radio" name="side" value="front" checked><span data-i18n="sideFront">from your side</span></label>
+          <label><input type="radio" name="side" value="inside"><span data-i18n="sideInside">from inside the monitor</span></label>
+        </fieldset>
+      </form>
+    </section>
+
+    <section class="label label-back" aria-labelledby="boardTitle">
+      <h2 id="boardTitle"></h2>
+      <ol id="board"></ol>
+      <h2 data-i18n="prices">Price list</h2>
+      <table class="prices">
+        <thead><tr><th scope="col" data-i18n="bug">Bug</th><th scope="col" data-i18n="small">small</th><th scope="col" data-i18n="medium">medium</th><th scope="col" data-i18n="large">large</th></tr></thead>
+        <tbody id="prices"></tbody>
+      </table>
+      <ul class="howto">
+        <li data-i18n="howMulti"></li>
+        <li data-i18n="howCombo"></li>
+        <li data-i18n="howMiss"></li>
+        <li data-i18n="howFlying"></li>
+      </ul>
+      <p class="keys"><span><kbd data-i18n="keyClick">Left click</kbd> <span data-i18n="keyStrike">swat</span></span> <span><kbd>P</kbd> <span data-i18n="keyPause">pause</span></span> <span><kbd>M</kbd> <span data-i18n="keySide">swatter side</span></span> <span><kbd>S</kbd> <span data-i18n="keySound">sound</span></span></p>
+    </section>
+  </main>
+
+  <dialog id="intro" class="label" aria-labelledby="introTitle">
+    <form method="dialog">
+      <div class="label-art label-art-small"><canvas id="introArt" aria-hidden="true"></canvas><span id="introNo" class="round-no"></span></div>
+      <h1 id="introTitle"></h1>
+      <ul id="introRules" class="rules"></ul>
+      <button class="btn" value="go" autofocus data-i18n="go">Grab the swatter!</button>
+    </form>
+  </dialog>
+
+  <dialog id="pause" class="label" aria-labelledby="pauseTitle">
+    <form method="dialog">
+      <h1 id="pauseTitle" data-i18n="pauseTitle">Paused</h1>
+      <p class="lead" data-i18n="pauseLead">The flies are waiting politely.</p>
+      <button class="btn" value="resume" autofocus data-i18n="resume">Keep playing</button>
+      <button class="btn btn-quiet" value="quit" data-i18n="quit">Quit and save the score</button>
+    </form>
+  </dialog>
+
+  <dialog id="summary" class="label" aria-labelledby="summaryTitle">
+    <form method="dialog">
+      <h1 id="summaryTitle"></h1>
+      <p class="big-points"><span id="summaryPoints"></span></p>
+      <dl id="summaryStats" class="stats"></dl>
+      <button class="btn" value="next" autofocus id="summaryNext"></button>
+    </form>
+  </dialog>
+
+  <dialog id="final" class="label" aria-labelledby="finalTitle">
+    <form method="dialog">
+      <h1 id="finalTitle"></h1>
+      <p class="big-points"><span id="finalPoints"></span></p>
+      <p id="finalNote" class="lead"></p>
+      <dl id="finalRounds" class="stats"></dl>
+      <button class="btn" value="again" autofocus data-i18n="again">Play again</button>
+      <button class="btn btn-quiet" value="menu" data-i18n="toMenu">Menu and ranking</button>
+    </form>
+  </dialog>
+
+  <p id="announcer" class="sr-only" aria-live="polite"></p>
+  <noscript>This game needs JavaScript.</noscript>
+</body>
+</html>

@@ -1,0 +1,128 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createStore, normalizeNick } from '../js/store.js';
+
+const memory = (initial) => {
+  const m = new Map(initial);
+  return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)) };
+};
+
+test('a nick is unique regardless of case and keeps its best score', () => {
+  const s = createStore(memory());
+  s.saveResult('Żuk', 100, 3, 60);
+  assert.equal(s.saveResult(' żuk ', 50, 5, 60).record, false);
+  assert.equal(s.ranking(60).length, 1);
+  assert.equal(s.find('ŻUK').bests[60].score, 100);
+  assert.equal(s.find('ŻUK').games, 2);
+});
+
+test('negative scores are saved too', () => {
+  const s = createStore(memory());
+  assert.equal(s.saveResult('Unlucky', -120, 3, 60).record, true);
+  assert.equal(s.find('Unlucky').bests[60].score, -120);
+});
+
+test('the ranking is sorted and reports the rank', () => {
+  const s = createStore(memory());
+  s.saveResult('a', 10, 1, 60);
+  s.saveResult('b', 30, 1, 60);
+  assert.equal(s.saveResult('c', 20, 1, 60).rank, 2);
+  assert.deepEqual(s.ranking(60).map((p) => p.nick), ['b', 'c', 'a']);
+});
+
+test('every round length has its own ranking', () => {
+  const s = createStore(memory());
+  s.saveResult('a', 10, 5, 30);
+  assert.equal(s.saveResult('a', 5, 5, 120).record, true);
+  assert.deepEqual(s.ranking(30).map((p) => p.score), [10]);
+  assert.deepEqual(s.ranking(120).map((p) => p.score), [5]);
+  assert.deepEqual(s.ranking(60), []);
+});
+
+test('scores from the first release are kept as 60 s results', () => {
+  const old = { players: { '@ola': { nick: 'Ola', best: 420, rounds: 5, at: 1, games: 3 } }, settings: { side: 'inside' }, lastNick: 'Ola' };
+  const s = createStore(memory([['klap.v1', JSON.stringify(old)]]));
+  assert.deepEqual(s.ranking(60).map((p) => [p.nick, p.score]), [['Ola', 420]]);
+  assert.equal(s.saveResult('ola', 100, 5, 60).record, false);
+  assert.equal(s.find('Ola').games, 4);
+  assert.equal(s.settings().side, 'inside');
+});
+
+test('data survives a page reload', () => {
+  const mem = memory();
+  const s = createStore(mem);
+  s.saveSettings({ language: 'pl' });
+  s.saveResult('Tola', 77, 2, 60);
+  assert.equal(createStore(mem).find('tola').bests[60].score, 77);
+  assert.equal(createStore(mem).lastNick(), 'Tola');
+  assert.equal(createStore(mem).settings().language, 'pl');
+});
+
+test('corrupted or blocked storage does not break the game', () => {
+  const broken = { getItem: () => '{oops', setItem: () => { throw new Error('quota'); } };
+  assert.equal(createStore(broken).saveResult('x', 1, 1, 60).saved, false);
+});
+
+test('odd nicks are safe', () => {
+  const s = createStore(memory());
+  assert.equal(s.find('__proto__'), null);
+  s.saveResult('__proto__', 5, 1, 60);
+  assert.equal(s.ranking(60).length, 1);
+  assert.equal(normalizeNick('  a   b  '), 'a b');
+});
+
+test('the player list is capped by dropping the one idle the longest', () => {
+  const s = createStore(memory());
+  for (let i = 0; i <= 100; i++) s.saveResult(`p${i}`, i, 1, 60, i);
+  assert.equal(s.ranking(60).length, 100);
+  assert.equal(s.find('p0'), null);
+});
+
+test('changing a setting keeps the results saved by another tab', () => {
+  const mem = memory();
+  const [a, b] = [createStore(mem), createStore(mem)];
+  a.saveResult('Ann', 900, 5, 60);
+  b.saveSettings({ language: 'pl' });
+  assert.equal(createStore(mem).find('Ann').bests[60].score, 900);
+  assert.equal(createStore(mem).settings().language, 'pl');
+});
+
+test('saving a result keeps the settings changed in another tab', () => {
+  const mem = memory();
+  const [a, b] = [createStore(mem), createStore(mem)];
+  b.saveSettings({ muted: true });
+  a.saveResult('Ann', 900, 5, 60);
+  assert.equal(createStore(mem).settings().muted, true);
+});
+
+test('blocked storage still keeps the ranking until the page is closed', () => {
+  const s = createStore({ getItem: () => null, setItem: () => { throw new Error('blocked'); } });
+  s.saveResult('Ann', 900, 5, 60);
+  assert.equal(s.saveSettings({ seconds: 60 }), false);
+  s.saveResult('Bob', 100, 5, 60);
+  assert.deepEqual(s.ranking(60).map((p) => p.nick), ['Ann', 'Bob']);
+});
+
+test('an abandoned game becomes a result on the next visit, once', () => {
+  const mem = memory();
+  const s = createStore(mem);
+  s.saveUnfinished('g1', { nick: 'Ann', score: 300, rounds: 1, seconds: 60 });
+  s.saveUnfinished('g1', { nick: 'Ann', score: 500, rounds: 2, seconds: 60 });
+  assert.equal(s.find('Ann'), null);
+  for (let visit = 0; visit < 2; visit++) {
+    const next = createStore(mem);
+    assert.equal(next.find('Ann').bests[60].score, 500);
+    assert.equal(next.find('Ann').games, 1);
+  }
+});
+
+test('a game that was resumed and finished counts once, with its final score', () => {
+  const mem = memory();
+  const s = createStore(mem);
+  s.saveUnfinished('g1', { nick: 'Ann', score: 500, rounds: 2, seconds: 60 });
+  s.dropUnfinished('g1');
+  assert.equal(s.saveResult('Ann', 200, 5, 60).record, true);
+  const next = createStore(mem);
+  assert.equal(next.find('Ann').games, 1);
+  assert.equal(next.find('Ann').bests[60].score, 200);
+});

@@ -1,0 +1,52 @@
+// Pure scoring logic, no DOM and no global state (see tests/rules.test.js).
+import {
+  COMBO_BONUS_SECONDS, COMBO_LENGTH, MAX_MULTIPLIER, MISS_LIMIT, MISS_PENALTY_SECONDS, POINTS,
+} from './config.js';
+
+export const isProtected = (type) => type !== 'fly';
+
+/**
+ * Scores a single strike.
+ * Hitting even one protected bug voids the points for flies: only the penalties remain.
+ */
+export function scoreStrike(hits) {
+  const flies = hits.filter((b) => !isProtected(b.type));
+  const guarded = hits.filter((b) => isProtected(b.type));
+  const sum = (list) => list.reduce((acc, b) => acc + POINTS[b.type][b.size], 0);
+
+  if (guarded.length > 0) {
+    return { kind: 'penalty', points: sum(guarded), multiplier: 1, flies: flies.length, guarded: guarded.length };
+  }
+  if (flies.length === 0) {
+    return { kind: 'miss', points: 0, multiplier: 1, flies: 0, guarded: 0 };
+  }
+  const multiplier = Math.min(flies.length, MAX_MULTIPLIER);
+  return {
+    kind: flies.length > 1 ? 'multi' : 'single',
+    points: sum(flies) * multiplier,
+    multiplier,
+    flies: flies.length,
+    guarded: 0,
+  };
+}
+
+/** Streak of multi-hits. Any other strike (miss, single fly, penalty) resets it. */
+export function advanceCombo(streak, strikeKind) {
+  if (strikeKind !== 'multi') return { streak: 0, bonusSeconds: 0 };
+  const next = streak + 1;
+  return next >= COMBO_LENGTH
+    ? { streak: 0, bonusSeconds: COMBO_BONUS_SECONDS }
+    : { streak: next, bonusSeconds: 0 };
+}
+
+/** Strikes in a row that hit no fly. Swatting only a protected bug counts as a miss too. */
+export function advanceMisses(misses, fliesHit) {
+  if (fliesHit > 0) return { misses: 0, penaltySeconds: 0 };
+  const next = misses + 1;
+  return next >= MISS_LIMIT
+    ? { misses: 0, penaltySeconds: MISS_PENALTY_SECONDS }
+    : { misses: next, penaltySeconds: 0 };
+}
+
+/** Is there anything to lose if the player leaves now? A new round starts with zero strikes. */
+export const worthSaving = (game) => Boolean(game && (game.results.length || game.stats?.strikes));
