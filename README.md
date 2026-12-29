@@ -108,6 +108,9 @@ Deployment is skipped while the repository is private. Once it is public:
 
 The game will be at <https://olekstomek.github.io/fly-swatting/>.
 
-## Font licences
+## Licence
 
-Dela Gothic One and Barlow Semi Condensed, both under SIL OFL 1.1 (see `fonts/`).
+The code is under the [Apache License 2.0](LICENSE). You may use, change and share it, also commercially, as long as you
+keep the licence and the [NOTICE](NOTICE) file, which names this repository as the source, and mark the files you changed.
+
+The fonts have their own licence: Dela Gothic One and Barlow Semi Condensed, both under SIL OFL 1.1 (see `fonts/`).
