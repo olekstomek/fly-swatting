@@ -26,10 +26,11 @@ export class World {
     this.rng = rng;
     this.bugs = [];
     this.pending = []; // bugs waiting to fly in
-    this.specialIn = this.range(...SPECIAL_EVERY);
+    this.specialEvery = round.specialEvery ?? SPECIAL_EVERY;
+    this.specialIn = this.range(...this.specialEvery);
     this.nextId = 1;
     this.hoverTime = 0;
-    this.tempo = 1;
+    this.tempo = round.tempo ?? 1;
     this.setBounds(bounds, attractors);
     for (const [type, n] of Object.entries(round.count)) {
       for (let i = 0; i < n; i++) this.spawn(type, true);
@@ -62,6 +63,7 @@ export class World {
   pickSize(type) {
     const sizes = Object.keys(POINTS[type]);
     if (sizes.length === 1) return sizes[0];
+    if (type === 'fly' && this.round.flySize) return this.round.flySize;
     let roll = this.rng();
     for (const key of sizes) {
       if ((roll -= SIZES[key].weight) <= 0) return key;
@@ -176,7 +178,7 @@ export class World {
   update(dt, pointer = null) {
     let arrived = null;
     if ((this.specialIn -= dt) <= 0) {
-      this.specialIn = this.range(...SPECIAL_EVERY);
+      this.specialIn = this.range(...this.specialEvery);
       arrived = this.spawnSpecial();
     }
     for (const p of this.pending) p.in -= dt;

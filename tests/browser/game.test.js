@@ -75,7 +75,8 @@ async function touch(page) {
     down: (x, y) => send('touchStart', [{ x, y }]),
     move: (x, y) => send('touchMove', [{ x, y }]),
     up: () => send('touchEnd', []),
-    async tap(x, y) { await this.down(x, y); await this.up(); },
+    /** Sends both events at once: waiting for a reply in between can take longer than a strike on a slow machine. */
+    tap(x, y) { return Promise.all([this.down(x, y), this.up()]); },
   };
 }
 
@@ -130,6 +131,59 @@ describe('the game in Chrome', { concurrency: 4 }, () => {
     await page.reload();
     assert.deepEqual(await ranking(page), [['Ann', 250]]);
     assert.equal(await page.evaluate(() => window.klap.store.find('Ann').games), 1);
+  });
+
+  test('a quick game is one round, then the result, with its own ranking', async (t) => {
+    const page = await open(t);
+    await page.check('[name=mode][value=quick]', { force: true });
+    await page.selectOption('#quickRound', 'garden');
+    await start(page);
+    assert.equal(await page.evaluate(() => window.klap.round.scene), 'garden');
+    await page.evaluate(() => { window.klap.game.score = 700; window.klap.game.time = 0.01; });
+    await page.waitForSelector('#final[open]');
+    assert.deepEqual(await ranking(page), []);
+    assert.deepEqual(await page.evaluate(() => window.klap.store.ranking('garden-60').map((p) => p.score)), [700]);
+    await page.click('#final [value=menu]');
+    await page.waitForSelector('#board li'); // the dialog closes a moment before the menu appears
+    assert.match(await page.textContent('#boardTitle'), /Meadow/);
+    assert.match(await page.textContent('#board'), /700/);
+  });
+
+  test('the daily challenge follows the calendar, and the menu keeps up after midnight', async (t) => {
+    const page = await open(t);
+    await page.clock.setFixedTime(new Date(2026, 11, 29, 23, 59));
+    await page.check('[name=mode][value=daily]', { force: true });
+    assert.equal(await page.isVisible('#duration'), false);
+    const lead = await page.textContent('#lead');
+    await page.clock.setFixedTime(new Date(2026, 11, 30, 0, 1));
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+    assert.notEqual(await page.textContent('#lead'), lead);
+    await page.fill('#nick', 'Ann');
+    await page.click('#startForm .btn');
+    assert.equal(await page.evaluate(() => window.klap.game.board), 'daily-2026-12-30');
+  });
+
+  test('typing in the list of rounds picks one and leaves the sound on', async (t) => {
+    const page = await open(t);
+    await page.check('[name=mode][value=quick]', { force: true });
+    await page.focus('#quickRound');
+    await page.keyboard.press('s');
+    assert.equal(await page.inputValue('#quickRound'), 'servers');
+    assert.equal(await page.getAttribute('[data-act=mute]', 'aria-pressed'), 'false');
+  });
+
+  test('a daily challenge does not announce a bug that it keeps away', async (t) => {
+    const page = await open(t);
+    const rules = async (day) => {
+      await page.clock.setFixedTime(new Date(2027, 0, day, 12));
+      await page.reload();
+      await page.check('[name=mode][value=daily]', { force: true });
+      await page.fill('#nick', 'Ann');
+      await page.click('#startForm .btn');
+      return page.textContent('#introRules');
+    };
+    assert.doesNotMatch(await rules(10), /horsefly/); // only golden flies in the server room
+    assert.match(await rules(15), /horsefly/); // large flies in the server room
   });
 
   test('leaving between rounds keeps the score', async (t) => {
@@ -232,8 +286,7 @@ describe('the game in Chrome', { concurrency: 4 }, () => {
     assert.ok(await page.evaluate(() => window.klap.game.idle) > 0.05, 'moving the torch is still idling');
 
     await page.waitForTimeout(400);
-    await finger.tap(200, 400);
-    await finger.tap(204, 402);
+    await Promise.all([finger.tap(200, 400), finger.tap(204, 402)]);
     assert.equal(await strikes(page), 1);
   });
 
