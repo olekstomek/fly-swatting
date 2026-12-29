@@ -174,3 +174,14 @@ test('results of old daily challenges are dropped, everything else stays', () =>
   assert.deepEqual(Object.keys(s.find('Ann').bests).sort(), ['daily-2026-12-20', 'garden-60']);
   assert.deepEqual(s.ranking('daily-2026-12-29').map((p) => p.nick), ['Bob']);
 });
+
+test('progress towards achievements survives a reload, adds up between tabs and ignores damaged fields', () => {
+  const storage = memory();
+  const a = createStore(storage);
+  const b = createStore(storage);
+  a.addProgress({ flies: 3, strike: 3, days: ['2026-01-01'] });
+  b.addProgress({ flies: 2, strike: 2, days: ['2026-01-02'] });
+  assert.deepEqual(createStore(storage).progress(), { flies: 5, strike: 3, days: ['2026-01-01', '2026-01-02'] });
+  const damaged = memory([['klap.v2', JSON.stringify({ progress: { flies: 'x', days: 7, gold: 1 } })]]);
+  assert.deepEqual(createStore(damaged).progress(), { gold: 1 });
+});
