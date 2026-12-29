@@ -123,7 +123,14 @@ function prepareRound() {
   refreshHud(true);
   $('introNo').textContent = game.rounds.length > 1 ? round.id : '';
   $('introTitle').textContent = playedName();
-  const rules = [...(game.challenge ? [t().challenges[game.challenge].rule] : []), ...roundText(round).rules, t().idleRule(round.idleLimit), ...(round.dark && touchScreen.matches ? [t().nightTouch] : [])];
+  const m = t();
+  const rules = [
+    ...(game.challenge ? [m.challenges[game.challenge].rule] : []),
+    ...roundText(round).rules,
+    ...(round.specials.includes(round.introduces) ? [m.specialRules[round.introduces]] : []),
+    m.idleRule(round.idleLimit),
+    ...(round.dark && touchScreen.matches ? [m.nightTouch] : []),
+  ];
   $('introRules').replaceChildren(...rules.map((r) => el('li', r)));
   setScreen('intro');
   $('intro').showModal();
@@ -727,7 +734,8 @@ document.querySelector('[data-act="mute"]').addEventListener('click', (e) => { s
 $('pauseBtn').addEventListener('click', (e) => { e.currentTarget.blur(); pauseGame(); });
 
 window.addEventListener('keydown', (e) => {
-  if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.target.matches?.('input[name="nick"]')) return;
+  // Letters typed into the nick, or into the list of rounds to find one, are not shortcuts.
+  if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.target.matches?.('input[name="nick"], select')) return;
   const playing = ['play', 'count'].includes(screen);
   if (e.code === 'KeyM' && playing) swapSide();
   else if (e.code === 'KeyS' || e.code === 'KeyD') setMuted(!settings.muted);

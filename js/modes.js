@@ -11,9 +11,9 @@ export const CHALLENGES = {
   giants: () => ({ flySize: 'L', startle: 250, nerves: 0.5 }),
   swarm: (r) => ({ count: moreFlies(r, 1.8) }),
   rush: () => ({ tempo: 1.5 }),
-  gold: () => ({ specials: ['gold'], specialEvery: [3, 5] }),
+  gold: () => ({ specials: ['gold'], specialEvery: [3, 5], cast: ['fly', 'gold'] }),
   smallSwatter: (r) => ({ swatter: { ...r.swatter, w: r.swatter.w * 0.7, h: r.swatter.h * 0.7 } }),
-  reserve: (r) => ({ count: { fly: r.count.fly, wasp: 4, bee: 3, ladybug: 4 } }),
+  reserve: (r) => ({ count: { fly: r.count.fly, wasp: 4, bee: 3, ladybug: 4 }, cast: ['wasp', 'bee', 'ladybug'] }),
   blackout: () => ({ dark: true, idleLimit: 10 }),
 };
 

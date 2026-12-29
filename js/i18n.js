@@ -86,11 +86,16 @@ export const MESSAGES = {
     again: 'Play again', toMenu: 'Menu and ranking',
     verdicts: ['The bees are filing a complaint', 'The flies say thanks for the massage', 'A solid swatter', 'Terror of the windowsill', 'Grandmaster of the swatter'],
     rounds: {
-      kitchen: { name: 'Kitchen', rules: ['Swat as many flies as you can.', 'Several flies in one strike multiply your points.', 'A golden fly is worth a lot, but it does not stay long.'] },
-      desktop: { name: 'Desktop', rules: ['Flies are easily scared.', 'Strike close to them and they fly off, only to return a moment later.', `Swat a clock fly: +${CLOCK_SECONDS}\u00a0seconds.`] },
+      kitchen: { name: 'Kitchen', rules: ['Swat as many flies as you can.', 'Several flies in one strike multiply your points.'] },
+      desktop: { name: 'Desktop', rules: ['Flies are easily scared.', 'Strike close to them and they fly off, only to return a moment later.'] },
       garden: { name: 'Meadow', rules: ['Wasps, bees and ladybugs are protected.', 'Hit one and you lose points, even if a fly went down with it.'] },
-      servers: { name: 'Server room', rules: ['The flies are faster and have good reflexes.', 'Do not hover in one place or they will flee.', 'A horsefly takes two strikes.'] },
+      servers: { name: 'Server room', rules: ['The flies are faster and have good reflexes.', 'Do not hover in one place or they will flee.'] },
       night: { name: 'Night', rules: ['Someone turned off the light. All you have is a torch.', 'In the dark, glinting eyes give the flies away.'] },
+    },
+    specialRules: {
+      gold: 'A golden fly is worth a lot, but it does not stay long.',
+      clock: `Swat a clock fly: +${CLOCK_SECONDS}\u00a0seconds.`,
+      horsefly: 'A horsefly takes two strikes.',
     },
     challenges: {
       tiny: { name: 'Small fry', rule: 'Only small flies, but more of them.' },
@@ -183,11 +188,16 @@ export const MESSAGES = {
     again: 'Jeszcze raz', toMenu: 'Menu i ranking',
     verdicts: ['Pszczoły składają skargę', 'Muchy dziękują za masaż', 'Solidna klapka', 'Postrach parapetu', 'Arcymistrz klapki'],
     rounds: {
-      kitchen: { name: 'Kuchnia', rules: ['Klep muchy, ile zdążysz.', 'Kilka much jednym klapnięciem to mnożnik punktów.', 'Złota mucha jest cenna, ale szybko ucieka.'] },
-      desktop: { name: 'Pulpit', rules: ['Muchy są płochliwe.', 'Klapnięcie obok nich i odlatują. Po chwili wracają.', `Mucha z zegarkiem to +${CLOCK_SECONDS}\u00a0${secondsPl(CLOCK_SECONDS)}.`] },
+      kitchen: { name: 'Kuchnia', rules: ['Klep muchy, ile zdążysz.', 'Kilka much jednym klapnięciem to mnożnik punktów.'] },
+      desktop: { name: 'Pulpit', rules: ['Muchy są płochliwe.', 'Klapnięcie obok nich i odlatują. Po chwili wracają.'] },
       garden: { name: 'Łąka', rules: ['Osy, pszczoły i biedronki są pod ochroną.', 'Trafisz którąś: punkty ujemne, nawet jeśli obok padła mucha.'] },
-      servers: { name: 'Serwerownia', rules: ['Muchy są szybsze i mają refleks.', 'Nie czaj się z klapką nad jednym miejscem, bo uciekną.', 'Bąk pada dopiero po drugim klapnięciu.'] },
+      servers: { name: 'Serwerownia', rules: ['Muchy są szybsze i mają refleks.', 'Nie czaj się z klapką nad jednym miejscem, bo uciekną.'] },
       night: { name: 'Noc', rules: ['Ktoś zgasił światło. Świeci tylko Twoja latarka.', 'W ciemności muchy zdradza błysk oczu.'] },
+    },
+    specialRules: {
+      gold: 'Złota mucha jest cenna, ale szybko ucieka.',
+      clock: `Mucha z zegarkiem to +${CLOCK_SECONDS}\u00a0${secondsPl(CLOCK_SECONDS)}.`,
+      horsefly: 'Bąk pada dopiero po drugim klapnięciu.',
     },
     challenges: {
       tiny: { name: 'Drobnica', rule: 'Same małe muchy, za to jest ich więcej.' },

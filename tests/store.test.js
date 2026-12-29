@@ -156,6 +156,14 @@ test('an abandoned game saved before the rankings got names still counts', () =>
   assert.equal(s.find('Ann').bests[60].score, 500);
 });
 
+test('a daily challenge finished weeks later still has its ranking', () => {
+  const s = createStore(memory());
+  const at = (d) => Date.UTC(2026, 11, d, 12);
+  s.saveResult('Ann', 900, 1, 'daily-2026-12-01', at(1));
+  assert.deepEqual(s.saveResult('Ann', 10, 1, 'daily-2026-12-01', at(20)), { record: false, rank: 1, saved: true });
+  assert.equal(s.find('Ann').bests['daily-2026-12-01'].score, 900);
+});
+
 test('results of old daily challenges are dropped, everything else stays', () => {
   const s = createStore(memory());
   const at = (d) => Date.UTC(2026, 11, d, 12);

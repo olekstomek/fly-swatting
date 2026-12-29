@@ -163,6 +163,29 @@ describe('the game in Chrome', { concurrency: 4 }, () => {
     assert.equal(await page.evaluate(() => window.klap.game.board), 'daily-2026-12-30');
   });
 
+  test('typing in the list of rounds picks one and leaves the sound on', async (t) => {
+    const page = await open(t);
+    await page.check('[name=mode][value=quick]', { force: true });
+    await page.focus('#quickRound');
+    await page.keyboard.press('s');
+    assert.equal(await page.inputValue('#quickRound'), 'servers');
+    assert.equal(await page.getAttribute('[data-act=mute]', 'aria-pressed'), 'false');
+  });
+
+  test('a daily challenge does not announce a bug that it keeps away', async (t) => {
+    const page = await open(t);
+    const rules = async (day) => {
+      await page.clock.setFixedTime(new Date(2027, 0, day, 12));
+      await page.reload();
+      await page.check('[name=mode][value=daily]', { force: true });
+      await page.fill('#nick', 'Ann');
+      await page.click('#startForm .btn');
+      return page.textContent('#introRules');
+    };
+    assert.doesNotMatch(await rules(10), /horsefly/); // only golden flies in the server room
+    assert.match(await rules(15), /horsefly/); // large flies in the server room
+  });
+
   test('leaving between rounds keeps the score', async (t) => {
     const page = await open(t);
     await start(page);

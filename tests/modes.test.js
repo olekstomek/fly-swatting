@@ -55,3 +55,18 @@ test('every challenge has texts and changes the round it is played in', () => {
     }
   }
 });
+
+test('the picture before a round shows only bugs that can come', () => {
+  for (const [id, change] of [['none', () => ({})], ...Object.entries(CHALLENGES)]) {
+    for (const r of ROUNDS) {
+      const { cast, count, specials } = { ...r, ...change(r) };
+      for (const type of cast) assert.ok(type in count || specials.includes(type), `${id} ${r.scene}: ${type}`);
+    }
+  }
+});
+
+test('the rule of every special bug is shown in the round that introduces it', () => {
+  const introduced = ROUNDS.map((r) => r.introduces).filter(Boolean);
+  for (const r of ROUNDS) if (r.introduces) assert.ok(r.specials.includes(r.introduces), r.scene);
+  for (const m of Object.values(MESSAGES)) assert.deepEqual(Object.keys(m.specialRules).sort(), [...introduced].sort());
+});

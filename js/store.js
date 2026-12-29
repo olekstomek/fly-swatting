@@ -78,7 +78,8 @@ export function createStore(storage) {
       }
       const oldest = `daily-${new Date(now - DAILY_KEPT * 86400000).toISOString().slice(0, 10)}`;
       for (const { bests } of Object.values(data.players)) {
-        for (const k of Object.keys(bests)) if (k.startsWith('daily-') && k < oldest) delete bests[k];
+        // The board of this very game stays: a game paused for weeks still shows its ranking when it ends.
+        for (const k of Object.keys(bests)) if (k !== board && k.startsWith('daily-') && k < oldest) delete bests[k];
       }
       const rank = ranking(board).findIndex((p) => p.nick === player.nick) + 1;
       return { record, rank, saved: write() };
