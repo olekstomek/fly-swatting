@@ -37,6 +37,9 @@ The game itself has no dependencies; `playwright-core` is used only by the brows
 - Three strikes in a row with at least two flies each: +15 s, and bugs in that round speed up by 12%.
   A miss, a single fly or a penalty breaks the streak.
 - Three strikes in a row that hit no fly: −5 s. Swatting only a protected bug counts as a miss too.
+- No strike for too long: −5 s, and the count starts again. The limit is 10 s in the Kitchen, 8 s on the Desktop and in
+  the Meadow, 6 s in the Server room and 10 s at Night. The last 3 s are counted down on screen.
+  Any strike resets it, but moving the torch does not.
 - Only the middle of the swatter catches a flying bug.
 
 Controls: left mouse button (or space) to swat, `P`/`Esc` pause, `M` swatter side, `S` sound.
@@ -46,7 +49,7 @@ On a touch screen a tap swats. At night a finger only moves the torch, and a dou
 
 - `js/config.js`: numbers to tune (times, bug counts, swatter size, points, speeds)
 - `js/i18n.js`: all visible text in both languages
-- `js/rules.js`: scoring, combo and miss penalty
+- `js/rules.js`: scoring, combo, miss and idle penalties
 - `js/world.js`: bug movement, startling, hits
 - `js/scenes.js`, `js/bugs-art.js`, `js/swatter.js`, `js/fx.js`: drawing
 - `js/audio.js`: sound synthesis

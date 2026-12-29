@@ -1,6 +1,6 @@
 // Pure scoring logic, no DOM and no global state (see tests/rules.test.js).
 import {
-  COMBO_BONUS_SECONDS, COMBO_LENGTH, MAX_MULTIPLIER, MISS_LIMIT, MISS_PENALTY_SECONDS, POINTS,
+  COMBO_BONUS_SECONDS, COMBO_LENGTH, IDLE_WARNING, MAX_MULTIPLIER, MISS_LIMIT, TIME_PENALTY_SECONDS, POINTS,
 } from './config.js';
 
 export const isProtected = (type) => type !== 'fly';
@@ -44,8 +44,20 @@ export function advanceMisses(misses, fliesHit) {
   if (fliesHit > 0) return { misses: 0, penaltySeconds: 0 };
   const next = misses + 1;
   return next >= MISS_LIMIT
-    ? { misses: 0, penaltySeconds: MISS_PENALTY_SECONDS }
+    ? { misses: 0, penaltySeconds: TIME_PENALTY_SECONDS }
     : { misses: next, penaltySeconds: 0 };
+}
+
+/**
+ * Time since the last strike; the caller sets it back to zero on every strike.
+ * `warning` is the number to show when the countdown to the penalty reaches a new second, otherwise 0.
+ */
+export function advanceIdle(idle, dt, limit) {
+  const next = idle + dt;
+  if (next >= limit) return { idle: 0, penaltySeconds: TIME_PENALTY_SECONDS, warning: 0 };
+  const left = Math.ceil(limit - next);
+  const newSecond = left < Math.ceil(limit - idle);
+  return { idle: next, penaltySeconds: 0, warning: newSecond && left <= IDLE_WARNING ? left : 0 };
 }
 
 /** Is there anything to lose if the player leaves now? A new round starts with zero strikes. */

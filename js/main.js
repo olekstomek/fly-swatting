@@ -2,7 +2,7 @@ import {
   COMBO_TEMPO, DURATION, MENU_ROUND, POINTS, ROUNDS, STRIKE_COOLDOWN,
 } from './config.js';
 import { MESSAGES, detectLanguage } from './i18n.js';
-import { advanceCombo, advanceMisses, scoreStrike, worthSaving } from './rules.js';
+import { advanceCombo, advanceIdle, advanceMisses, scoreStrike, worthSaving } from './rules.js';
 import { World, unitFor } from './world.js';
 import { drawBug, drawBugAt, drawBugShadow, drawEyeGlint } from './bugs-art.js';
 import { Swatter } from './swatter.js';
@@ -115,11 +115,12 @@ function prepareRound() {
   game.time = game.maxTime = game.seconds;
   game.streak = 0;
   game.misses = 0;
+  game.idle = 0;
   game.stats = { points: 0, strikes: 0, hits: 0, flies: 0, best: 0, combos: 0, timePenalties: 0, penalties: 0 };
   refreshHud(true);
   $('introNo').textContent = round.id;
   $('introTitle').textContent = roundText(round).name;
-  const rules = [...roundText(round).rules, ...(round.dark && touchScreen.matches ? [t().nightTouch] : [])];
+  const rules = [...roundText(round).rules, t().idleRule(round.idleLimit), ...(round.dark && touchScreen.matches ? [t().nightTouch] : [])];
   $('introRules').replaceChildren(...rules.map((r) => el('li', r)));
   setScreen('intro');
   $('intro').showModal();
@@ -159,6 +160,28 @@ function tickTime(dt) {
   sound.gong();
   fx.texts = [];
   fx.word(t().timeUp, view.w / 2, view.h / 2, { size: 92, life: 1.6, rise: 0, tilt: -0.05, color: '#ffd45c' });
+}
+
+function tickIdle(dt) {
+  const { idle, penaltySeconds, warning } = advanceIdle(game.idle, dt, round.idleLimit);
+  const m = t();
+  game.idle = idle;
+  if (warning) {
+    sound.count(false);
+    fx.word(m.idleWarning(warning), view.w / 2, view.h * 0.32, { size: 72, color: '#ffd45c', life: 0.9, rise: 0, tilt: 0 });
+  }
+  if (penaltySeconds) {
+    loseTime(penaltySeconds, m.idleSaid(penaltySeconds));
+    fx.word(m.idleWord, view.w / 2, view.h * 0.32 + 80 * view.u, { size: 48, color: '#fff3d6', life: 1.3, rise: -20, tilt: 0.04, delay: 0.12 });
+  }
+}
+
+function loseTime(seconds, said) {
+  game.stats.timePenalties++;
+  game.time = Math.max(0, game.time - seconds);
+  sound.lostTime();
+  fx.word(t().lostTime(seconds), view.w / 2, view.h * 0.32, { size: 84, color: '#ff8266', life: 1.3, rise: -20, tilt: 0.04, delay: 0.12 });
+  $('announcer').textContent = said;
 }
 
 function endRound() {
@@ -275,6 +298,7 @@ function strike() {
   game.score += res.points;
   game.streak = combo.streak;
   game.misses = missed.misses;
+  game.idle = 0;
 
   sound.slap(inside);
   fx.impact(x, y, u, res.kind);
@@ -314,11 +338,7 @@ function strike() {
     flash($('hudCombo'));
   }
   if (missed.penaltySeconds) {
-    s.timePenalties++;
-    game.time = Math.max(0, game.time - missed.penaltySeconds);
-    sound.lostTime();
-    fx.word(m.lostTime(missed.penaltySeconds), view.w / 2, view.h * 0.32, { size: 84, color: '#ff8266', life: 1.3, rise: -20, tilt: 0.04, delay: 0.12 });
-    $('announcer').textContent = m.lostSaid(missed.penaltySeconds);
+    loseTime(missed.penaltySeconds, m.lostSaid(missed.penaltySeconds));
     flash($('hudMiss'));
   }
   refreshHud();
@@ -416,7 +436,7 @@ function step(dt) {
     fx.update(dt);
     swatter.update(dt);
     if (screen === 'count') tickCountdown(dt);
-    else if (screen === 'play') { tickTime(dt); refreshTime(); }
+    else if (screen === 'play') { tickIdle(dt); tickTime(dt); refreshTime(); }
     else if (screen === 'ending' && (endTimer -= dt) <= 0) endRound();
   }
   if (sound.ctx) {

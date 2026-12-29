@@ -178,6 +178,7 @@ describe('the game in Chrome', { concurrency: 4 }, () => {
     await page.click('#pauseBtn');
     await page.click('#pause [value=quit]');
     await page.click('#final [value=menu]');
+    await page.waitForSelector('#heroArt'); // the dialog closes a moment before the menu appears
     const [drawn, shown] = await page.evaluate(() => {
       const c = document.getElementById('heroArt');
       return [c.width / c.height, c.clientWidth / c.clientHeight];
@@ -200,11 +201,40 @@ describe('the game in Chrome', { concurrency: 4 }, () => {
     await finger.up();
     assert.deepEqual(await torch(), [250, 500]);
     assert.equal(await strikes(page), 0);
+    assert.ok(await page.evaluate(() => window.klap.game.idle) > 0.05, 'moving the torch is still idling');
 
     await page.waitForTimeout(400);
     await finger.tap(200, 400);
     await finger.tap(204, 402);
     assert.equal(await strikes(page), 1);
+  });
+
+  test('idling costs 5 s, but a strike or a pause does not let it happen', async (t) => {
+    const page = await open(t);
+    await start(page);
+    const state = () => page.evaluate(() => {
+      const { time, idle, stats } = window.klap.game;
+      return { time, idle, penalties: stats.timePenalties };
+    });
+    const idleFor = (s) => page.evaluate((v) => { window.klap.game.idle = v; }, s);
+
+    await idleFor(9);
+    await page.mouse.click(600, 400);
+    assert.ok((await state()).idle < 1);
+
+    await idleFor(9);
+    await page.click('#pauseBtn');
+    const paused = await state();
+    await page.waitForTimeout(1200);
+    assert.deepEqual(await state(), paused);
+    await page.click('#pause [value=resume]');
+
+    await page.waitForFunction(() => window.klap.game.stats.timePenalties === 1);
+    const after = await state();
+    const lost = paused.time - after.time;
+    assert.ok(lost > 5 && lost < 7.5, `${lost}`);
+    assert.ok(after.idle < 1);
+    assert.match(await page.textContent('#announcer'), /minus 5 seconds/);
   });
 
   test('at night a mouse still strikes with a single click', async (t) => {
