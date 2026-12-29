@@ -75,6 +75,9 @@ Achievements count over all games in the browser, whatever the nick. Five of the
 
 Phones that support it (Chrome on Android does) vibrate on hits; the switch is in the menu and on the pause screen.
 
+The menu ends with links to this repository and to its [issues](https://github.com/olekstomek/fly-swatting/issues), where
+players can report problems. Both work for everybody only once the repository is public.
+
 ## Where things are
 
 - `js/config.js`: numbers to tune (times, bug counts, special bugs, upgrades, the queen, swatter size, points, speeds)

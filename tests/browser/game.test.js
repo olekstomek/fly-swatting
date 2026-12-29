@@ -463,6 +463,29 @@ describe('the game in Chrome', { concurrency: 4 }, () => {
     }
   });
 
+  test('on a laptop the Play button is visible without scrolling', async (t) => {
+    const page = await open(t, { viewport: { width: 1280, height: 640 } });
+    const { y, height } = await page.locator('#startForm .nick-row .btn').boundingBox();
+    assert.ok(y + height < 640, `the button ends at ${y + height}`);
+  });
+
+  test('the menu links to the issues and the source code, in a new tab', async (t) => {
+    const page = await open(t, { ...PHONE, viewport: { width: 320, height: 640 } });
+    const repo = 'https://github.com/olekstomek/fly-swatting';
+    for (const [language, names] of [
+      ['en', ['Report a problem (GitHub Issues)', 'Source code (GitHub)']],
+      ['pl', ['Zgłoś problem (GitHub Issues)', 'Kod źródłowy (GitHub)']],
+    ]) {
+      await page.click(`[data-language=${language}]`);
+      const links = await page.$$eval('.links a', (all) => all.map((a) => ({
+        name: a.textContent, href: a.href, target: a.target, fits: a.scrollWidth <= a.clientWidth, height: a.offsetHeight,
+      })));
+      assert.deepEqual(links.map((l) => l.name), names);
+      assert.deepEqual(links.map((l) => l.href), [`${repo}/issues`, repo]);
+      for (const l of links) assert.ok(l.target === '_blank' && l.fits && l.height >= 44, JSON.stringify(l));
+    }
+  });
+
   test('the queen falls, and the time left turns into points', async (t) => {
     const page = await open(t);
     await page.check('[name=mode][value=quick]', { force: true });
