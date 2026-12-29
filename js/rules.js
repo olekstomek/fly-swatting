@@ -10,9 +10,9 @@ export const isProtected = (type) => PROTECTED.has(type);
  * Scores a single strike.
  * Hitting even one protected bug voids the points for flies: only the penalties remain.
  * `hurt` is the number of bugs that were hit but survived. They bring no points yet, but they count as flies
- * for the multiplier and the streaks. `flies` in the result is the number of bugs that were swatted.
+ * for the multiplier and the streaks. A strike that only opened a parcel (`opened`) is not a miss. `flies` in the result is the number of bugs that were swatted.
  */
-export function scoreStrike(hits, hurt = 0) {
+export function scoreStrike(hits, hurt = 0, opened = false) {
   const flies = hits.filter((b) => !isProtected(b.type));
   const guarded = hits.filter((b) => isProtected(b.type));
   const sum = (list) => list.reduce((acc, b) => acc + POINTS[b.type][b.size], 0);
@@ -22,7 +22,7 @@ export function scoreStrike(hits, hurt = 0) {
   }
   const caught = flies.length + hurt;
   if (caught === 0) {
-    return { kind: 'miss', points: 0, multiplier: 1, flies: 0, guarded: 0, bonusSeconds: 0 };
+    return { kind: opened ? 'parcel' : 'miss', points: 0, multiplier: 1, flies: 0, guarded: 0, bonusSeconds: 0 };
   }
   const multiplier = Math.min(caught, MAX_MULTIPLIER);
   return {
@@ -39,10 +39,12 @@ export function scoreStrike(hits, hurt = 0) {
 export const comboBonus = (combos) => COMBO_BONUS_SECONDS[Math.min(combos, COMBO_BONUS_SECONDS.length - 1)];
 
 /**
- * Streak of multi-hits. Any other strike (miss, a single bug, penalty) resets it.
+ * Streak of multi-hits. Any other strike (miss, a single bug, penalty) resets it,
+ * except for one that only opened a parcel.
  * `combos` is the number of combos already made in this round.
  */
 export function advanceCombo(streak, strikeKind, combos) {
+  if (strikeKind === 'parcel') return { streak, bonusSeconds: 0 };
   if (strikeKind !== 'multi') return { streak: 0, bonusSeconds: 0 };
   const next = streak + 1;
   return next >= COMBO_LENGTH

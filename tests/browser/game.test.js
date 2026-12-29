@@ -52,7 +52,7 @@ async function canStrike(page) {
   await page.waitForFunction((t) => window.klap.game.time < t - 0.25, time);
 }
 const strikes = (page) => page.evaluate(() => window.klap.game.stats.strikes);
-const ranking = (page) => page.evaluate(() => window.klap.store.ranking(60).map((p) => [p.nick, p.score]));
+const ranking = (page) => page.evaluate(() => window.klap.store.ranking('full-60').map((p) => [p.nick, p.score]));
 
 async function start(page) {
   await page.fill('#nick', 'Ann');
@@ -81,10 +81,10 @@ async function touch(page) {
 }
 
 describe('the game in Chrome', { concurrency: 4 }, () => {
-  test('all five rounds can be played to the end', async (t) => {
+  test('all six rounds can be played to the end', async (t) => {
     const page = await open(t);
     await start(page);
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < 5; i++) {
       await nextIntro(page, i);
       await page.click('#intro .btn');
       await playing(page);
@@ -199,7 +199,7 @@ describe('the game in Chrome', { concurrency: 4 }, () => {
     const page = await open(t);
     const other = await page.context().newPage();
     await other.goto(`${site}/?debug`);
-    await page.evaluate(() => { window.klap.store.saveResult('Ann', 900, 5, 60); });
+    await page.evaluate(() => { window.klap.store.saveResult('Ann', 900, 5, 'full-60'); });
     await other.click('[data-language=pl]');
     await page.reload();
     assert.deepEqual(await ranking(page), [['Ann', 900]]);
@@ -390,6 +390,46 @@ describe('the game in Chrome', { concurrency: 4 }, () => {
         assert.ok(spare > -0.5, `${locale}, ${width} px: ${spare}`);
       }
     }
+  });
+
+  test('the queen falls, and the time left turns into points', async (t) => {
+    const page = await open(t);
+    await page.check('[name=mode][value=quick]', { force: true });
+    await page.selectOption('#quickRound', 'dump');
+    await start(page);
+    await only(page, 'queen', 'XL', 600, 400);
+    await page.evaluate(() => { window.klap.world.bugs[0].hitsLeft = 1; });
+    await page.mouse.click(600, 400);
+    const { score, time } = await page.evaluate(() => window.klap.game);
+    assert.equal(score, 500 + Math.ceil(time) * 10);
+    await page.waitForSelector('#final[open]');
+    assert.match(await page.textContent('#finalRounds'), /The queendefeated/);
+  });
+
+  test('when the time runs out the queen gets away', async (t) => {
+    const page = await open(t);
+    await page.check('[name=mode][value=quick]', { force: true });
+    await page.selectOption('#quickRound', 'dump');
+    await start(page);
+    await page.evaluate(() => { window.klap.game.time = 0.01; });
+    await page.waitForSelector('#final[open]');
+    assert.match(await page.textContent('#finalRounds'), /The queen12 hits short/);
+  });
+
+  test('a parcel starts an upgrade and does not count as a miss', async (t) => {
+    const page = await open(t);
+    await start(page);
+    await only(page, 'fly', 'S', 100, 700);
+    await page.evaluate(() => {
+      window.klap.game.misses = 2;
+      window.klap.world.parcel = { type: 'electric', x: 600, y: 400, r: 30, left: 5 };
+    });
+    await page.mouse.click(600, 400);
+    const { misses, penalties, active } = await page.evaluate(() => {
+      const { game, world } = window.klap;
+      return { misses: game.misses, penalties: game.stats.timePenalties, active: Object.keys(world.active) };
+    });
+    assert.deepEqual([misses, penalties, active], [2, 0, ['electric']]);
   });
 
   test('the combo bonus in the HUD shrinks after every combo', async (t) => {

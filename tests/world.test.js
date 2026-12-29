@@ -145,3 +145,94 @@ test('a horsefly flies off after the first strike and is swatted by the second',
   assert.ok(!w.bugs.includes(b));
   assert.ok(!w.pending.some((p) => p.type === 'horsefly'), 'it does not come straight back');
 });
+
+const parcel = (w, type) => { w.parcel = { type, x: 700, y: 400, r: 30, left: 5 }; };
+
+test('parcels come only with the upgrades of the round and disappear when nobody takes them', () => {
+  ROUNDS.forEach((r, i) => {
+    const w = make(i, 5);
+    const seen = new Set();
+    let longest = 0;
+    let shown = 0;
+    for (let t = 0; t < 240; t += 1 / 30) {
+      w.update(1 / 30);
+      shown = w.parcel ? shown + 1 / 30 : 0;
+      longest = Math.max(longest, shown);
+      if (w.parcel) seen.add(w.parcel.type);
+    }
+    assert.deepEqual([...seen].sort(), [...r.upgrades].sort(), r.scene);
+    assert.ok(longest < 6.2);
+  });
+});
+
+test('honey traps flies, but not the protected bugs, and lets them go when it dries up', () => {
+  const w = make(3, 2);
+  run(w, 2);
+  parcel(w, 'honey');
+  assert.equal(w.strike(700, 400, head(w, 3)).opened, 'honey');
+  run(w, 4);
+  const stuck = w.bugs.filter((b) => b.stuck);
+  assert.ok(stuck.length >= 3, `${stuck.length}`);
+  assert.ok(stuck.every((b) => !isProtected(b.type)));
+  w.startle(700, 400);
+  assert.ok(stuck.every((b) => b.state !== 'air'), 'a trapped fly cannot flee');
+  run(w, 3);
+  assert.ok(!w.honey && w.bugs.every((b) => !b.stuck));
+});
+
+test('the electric swatter catches a flying bug with its edge', () => {
+  const w = make(3);
+  const hit = () => {
+    const b = w.spawn('fly');
+    Object.assign(b, { x: 700 + head(w, 3).w * 0.42, y: 400, z: 1, state: 'air', timer: 9 });
+    return w.strike(700, 400, { ...head(w, 3), angle: 0 }).hits.includes(b);
+  };
+  assert.equal(hit(), false);
+  w.use('electric', { x: 0, y: 0 });
+  assert.equal(hit(), true);
+  run(w, 9);
+  assert.equal(hit(), false);
+});
+
+test('the spray slows bugs down, but not its own timer', () => {
+  const travel = (spray) => {
+    const w = make(3, 9);
+    if (spray) w.use('spray', { x: 0, y: 0 });
+    let sum = 0;
+    for (let t = 0; t < 5; t += 1 / 60) {
+      const before = new Map(w.bugs.map((b) => [b, [b.x, b.y]]));
+      w.update(1 / 60);
+      for (const [b, [x, y]] of before) sum += Math.hypot(b.x - x, b.y - y);
+    }
+    return sum;
+  };
+  assert.ok(travel(true) < travel(false) * 0.65);
+  const w = make(3);
+  w.use('spray', { x: 0, y: 0 });
+  run(w, 7.1);
+  assert.equal(w.active.spray, undefined);
+});
+
+test('the queen calls flies that do not come back, stays on screen and falls after enough strikes', () => {
+  const w = new World({ ...ROUNDS[5], queenHits: 6 }, bounds, { attractors, rng: seeded(4) });
+  const queen = w.bugs.find((b) => b.type === 'queen');
+  let called = 0;
+  for (let n = 1; n <= 6; n++) {
+    w.bugs = w.bugs.filter((b) => b === queen || b.called);
+    Object.assign(queen, { x: 700, y: 400, z: 0, state: 'idle', timer: 9 });
+    const s = w.strike(700, 400, head(w, 5));
+    called += s.called;
+    assert.equal(s.hits.includes(queen), n === 6);
+    for (let t = 0; t < 2; t += 1 / 60) {
+      w.update(1 / 60);
+      assert.ok(queen.x > -140 * w.u && queen.x < bounds.w + 140 * w.u);
+    }
+  }
+  assert.equal(called, 6);
+  w.pending = [];
+  w.bugs = w.bugs.filter((b) => b.called);
+  const fly = w.bugs[0];
+  Object.assign(fly, { x: 700, y: 400, z: 0, state: 'idle', timer: 9 });
+  assert.ok(w.strike(700, 400, head(w, 5)).hits.includes(fly));
+  assert.ok(!w.pending.length);
+});

@@ -4,6 +4,7 @@ const BUZZ = {
   gold: { freq: 330, type: 'triangle', gain: 0.12, cut: 2600 },
   clock: { freq: 233, type: 'sawtooth', gain: 0.055, cut: 1600 },
   horsefly: { freq: 104, type: 'sawtooth', gain: 0.08, cut: 900 },
+  queen: { freq: 74, type: 'sawtooth', gain: 0.14, cut: 700 },
   wasp: { freq: 148, type: 'sawtooth', gain: 0.06, cut: 1100 },
   bee: { freq: 112, type: 'triangle', gain: 0.13, cut: 800 },
   ladybug: { freq: 88, type: 'triangle', gain: 0.07, cut: 500 },
@@ -148,13 +149,32 @@ export class Sound {
 
   /** A special bug has just flown in. */
   arrival(type) {
-    const tunes = { gold: [1319, 1568, 2093], clock: [1047, 1047, 1047], horsefly: [147, 131, 110] };
+    const tunes = { gold: [1319, 1568, 2093], clock: [1047, 1047, 1047], horsefly: [147, 131, 110], parcel: [784, 988, 1175] };
     tunes[type].forEach((f, i) => this.tone(f, { at: i * 0.09, dur: 0.12, type: 'triangle', gain: 0.13 }));
   }
 
   /** The horsefly took the first strike and is still alive. */
   clang() {
     for (const f of [620, 930, 1410]) this.tone(f, { dur: 0.28, type: 'triangle', gain: 0.12, to: f * 0.96 });
+  }
+
+  upgrade(type) {
+    if (type === 'electric') {
+      this.zap();
+      this.tone(220, { dur: 0.45, type: 'sawtooth', gain: 0.1, to: 880 });
+    } else if (type === 'spray') this.hiss({ dur: 0.9, gain: 0.35, freq: 5200, to: 3000, q: 0.5 });
+    else [330, 262, 196].forEach((f, i) => this.tone(f, { at: i * 0.1, dur: 0.22, type: 'sine', gain: 0.25, to: f * 0.7 }));
+  }
+
+  zap() { this.hiss({ dur: 0.12, gain: 0.4, freq: 4200, to: 7000, q: 6 }); this.tone(98, { dur: 0.12, type: 'sawtooth', gain: 0.12 }); }
+
+  queenHit() {
+    this.tone(130, { dur: 0.35, type: 'sawtooth', gain: 0.2, to: 70 });
+    this.hiss({ at: 0.02, dur: 0.18, gain: 0.5, freq: 420, to: 1300, q: 4 });
+  }
+
+  victory() {
+    [523, 523, 523, 698, 880, 784, 698, 1047].forEach((f, i) => this.tone(f, { at: 0.15 + i * 0.13, dur: 0.24, type: 'square', gain: 0.1 }));
   }
 
   jackpot() {

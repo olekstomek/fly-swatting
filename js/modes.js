@@ -1,5 +1,5 @@
 // Game modes: which rounds a game consists of and which ranking it counts for. No DOM (see tests/modes.test.js).
-import { DAILY_SECONDS, ROUNDS } from './config.js';
+import { DAILY_SECONDS, ROUNDS, queenHits } from './config.js';
 
 export const MODES = ['full', 'quick', 'daily'];
 
@@ -28,11 +28,14 @@ export function dailyChallenge(date) {
   const ids = Object.keys(CHALLENGES);
   const id = ids[n % ids.length];
   // The night is dark already. The other four scenes need a slower step, because 4 and 8 share a divisor.
+  const ordinary = ROUNDS.filter((r) => !r.boss);
   const base = id === 'blackout'
-    ? ROUNDS.filter((r) => !r.dark)[Math.floor(n / ids.length) % 4]
-    : ROUNDS[n % ROUNDS.length];
+    ? ordinary.filter((r) => !r.dark)[Math.floor(n / ids.length) % 4]
+    : ordinary[n % ordinary.length];
   return { day, id, round: { ...base, ...CHALLENGES[id](base) } };
 }
+
+const sized = (round, seconds) => (round.boss ? { ...round, queenHits: queenHits(seconds) } : round);
 
 /** { mode, board, seconds, rounds, challenge }; `board` is the key of the ranking. */
 export function planGame({ mode, seconds, quickRound }, date) {
@@ -42,7 +45,8 @@ export function planGame({ mode, seconds, quickRound }, date) {
   }
   if (mode === 'quick') {
     const round = ROUNDS.find((r) => r.scene === quickRound) ?? ROUNDS[0];
-    return { mode, board: `${round.scene}-${seconds}`, seconds, rounds: [round], challenge: null };
+    return { mode, board: `${round.scene}-${seconds}`, seconds, rounds: [sized(round, seconds)], challenge: null };
   }
-  return { mode: 'full', board: String(seconds), seconds, rounds: ROUNDS, challenge: null };
+  // Rankings named just by the length are from before the boss round.
+  return { mode: 'full', board: `full-${seconds}`, seconds, rounds: ROUNDS.map((r) => sized(r, seconds)), challenge: null };
 }

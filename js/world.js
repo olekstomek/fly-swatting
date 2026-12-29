@@ -1,6 +1,9 @@
 // Bug simulation: walking, flying, landing, startling and hits.
 // It never touches the DOM, so it runs in Node too (tests/world.test.js).
-import { HITS_NEEDED, POINTS, SIZES, SPECIAL_EVERY, STAY } from './config.js';
+import {
+  HITS_NEEDED, HONEY, PARCEL_EVERY, PARCEL_STAY, POINTS, QUEEN_CALLS, SIZES, SPECIAL_EVERY, SPRAY_TEMPO, STAY, UPGRADES,
+  queenHits,
+} from './config.js';
 import { isProtected } from './rules.js';
 
 const TAU = Math.PI * 2;
@@ -13,12 +16,14 @@ const MOVES = {
   gold: { walk: 1.7, air: 1.3, turn: 9, jitter: 6, idle: [0.3, 0.9], airTime: [0.6, 1.4], skittish: true },
   clock: { walk: 1.2, air: 1.1, turn: 7, jitter: 5, idle: [0.3, 1.1], airTime: [0.7, 1.8], skittish: true },
   horsefly: { walk: 0.8, air: 1.1, turn: 5, jitter: 4, idle: [0.5, 1.6], airTime: [0.8, 2] },
+  queen: { walk: 1, air: 0.85, turn: 4, jitter: 2.5, idle: [0.4, 1], airTime: [0.8, 1.8] },
   wasp: { walk: 0.8, air: 1.05, turn: 9, jitter: 9, idle: [0.2, 0.8], airTime: [1.5, 4] },
   bee: { walk: 0.55, air: 0.7, turn: 4, jitter: 3, idle: [0.6, 1.8], airTime: [1.5, 3.5] },
   ladybug: { walk: 0.5, air: 0.6, turn: 3, jitter: 1.5, idle: [0.5, 2], airTime: [1, 2] },
 };
 
 const FLYING_CORE = 0.6; // only the middle of the swatter catches a flying bug
+const likesHoney = (b) => !isProtected(b.type) && b.type !== 'queen';
 
 export class World {
   constructor(round, bounds, { attractors = [], rng = Math.random } = {}) {
@@ -28,6 +33,10 @@ export class World {
     this.pending = []; // bugs waiting to fly in
     this.specialEvery = round.specialEvery ?? SPECIAL_EVERY;
     this.specialIn = this.range(...this.specialEvery);
+    this.parcel = null; // { type, x, y, r, left }
+    this.parcelIn = this.range(...PARCEL_EVERY);
+    this.active = {}; // working upgrades and the seconds they have left
+    this.honey = null; // { x, y, r }
     this.nextId = 1;
     this.hoverTime = 0;
     this.tempo = round.tempo ?? 1;
@@ -55,6 +64,12 @@ export class World {
       b.r = SIZES[b.size].r * this.u;
       b.target = null;
     }
+    for (const thing of [this.parcel, this.honey]) {
+      if (!thing) continue;
+      thing.x *= bounds.w / old.w;
+      thing.y *= bounds.h / old.h;
+      thing.r *= this.u / unitFor(old.w, old.h);
+    }
   }
 
   range(a, b) { return a + (b - a) * this.rng(); }
@@ -80,7 +95,8 @@ export class World {
       heading: this.range(0, TAU),
       speed: 0, z: 0, phase: this.range(0, 10), wing: this.range(0, 10),
       state: 'walk', timer: this.range(0.5, 4), target: null, panic: false,
-      hitsLeft: HITS_NEEDED[type] ?? 1, stay: STAY[type] ?? Infinity,
+      hitsLeft: type === 'queen' ? this.round.queenHits ?? queenHits(60) : HITS_NEEDED[type] ?? 1, stuck: false, called: false,
+      stay: STAY[type] ?? Infinity,
       variant: this.rng(), x: 0, y: 0,
     };
     if (initial && this.rng() < 0.6) {
@@ -94,6 +110,7 @@ export class World {
       this.takeOff(bug, this.range(0.2, 1.2));
       bug.z = 1;
     }
+    bug.full = bug.hitsLeft;
     this.bugs.push(bug);
     return bug;
   }
@@ -112,6 +129,11 @@ export class World {
     const { gather } = this.round;
     let x = this.range(m, w - m);
     let y = this.range(top + m, h - m);
+    if (this.honey && likesHoney(bug) && this.rng() < HONEY.pull) {
+      const ang = this.range(0, TAU);
+      const d = this.honey.r * 0.85 * Math.sqrt(this.rng());
+      return { x: this.honey.x + Math.cos(ang) * d, y: this.honey.y + Math.sin(ang) * d };
+    }
     if (roll < gather && this.attractors.length) {
       const a = this.pick(this.attractors);
       const ang = this.range(0, TAU);
@@ -142,7 +164,7 @@ export class World {
     if (!reach) return 0;
     let count = 0;
     for (const b of this.bugs) {
-      if (!MOVES[b.type].skittish || Math.hypot(b.x - x, b.y - y) > reach) continue;
+      if (!MOVES[b.type].skittish || b.stuck || Math.hypot(b.x - x, b.y - y) > reach) continue;
       this.takeOff(b, this.range(1.2, 4.5), true);
       b.heading = Math.atan2(b.y - y, b.x - x) + this.range(-0.5, 0.5);
       b.speed = this.round.air * this.u * 1.6;
@@ -153,25 +175,79 @@ export class World {
 
   /**
    * A strike: removes the swatted bugs (`hits`) from the world. Bugs that need another strike stay in it (`hurt`),
-   * but it knocks them off the ground. Also returns the number of startled flies.
+   * but it knocks them off the ground. Also returns the number of startled flies, the type of the upgrade
+   * when the strike opened a parcel, and the flies called by the queen.
    */
   strike(x, y, head) {
-    const under = this.bugs.filter((b) => isUnderSwatter(b, x, y, head));
+    const core = this.active.electric ? 1 : FLYING_CORE;
+    const under = this.bugs.filter((b) => isUnderSwatter(b, x, y, head, core));
     for (const b of under) b.hitsLeft--;
     const hits = under.filter((b) => b.hitsLeft <= 0);
     const hurt = under.filter((b) => b.hitsLeft > 0);
     for (const b of hurt) {
-      this.takeOff(b, this.range(0.7, 1.4), true);
+      b.stuck = false;
+      this.takeOff(b, this.range(0.7, 1.4), b.type !== 'queen'); // the queen does not leave the screen
       b.speed = this.round.air * this.u;
     }
+    const queen = hurt.find((b) => b.type === 'queen');
+    const called = queen && queen.hitsLeft % QUEEN_CALLS.every === 0 ? this.callFlies(queen) : 0;
     if (hits.length) {
       this.bugs = this.bugs.filter((b) => !hits.includes(b));
       for (const b of hits) {
-        if (!(b.type in this.round.count)) continue; // special bugs come back on their own schedule
+        // Special bugs come back on their own schedule, the queen and the flies she called do not.
+        if (!(b.type in this.round.count) || b.type === 'queen' || b.called) continue;
         this.pending.push({ type: b.type, in: this.range(0.3, isProtected(b.type) ? 4 : 1.4) });
       }
     }
-    return { hits, hurt, startled: this.startle(x, y) };
+    let opened = null;
+    if (this.parcel && isUnderSwatter({ ...this.parcel, z: 0 }, x, y, head)) {
+      opened = this.parcel.type;
+      this.use(opened, this.parcel);
+      this.parcel = null;
+    }
+    return { hits, hurt, opened, called, startled: this.startle(x, y) };
+  }
+
+  callFlies(queen) {
+    const flies = this.bugs.filter((b) => b.type === 'fly').length;
+    const n = Math.max(0, Math.min(QUEEN_CALLS.flies, QUEEN_CALLS.limit - flies));
+    for (let i = 0; i < n; i++) {
+      const b = this.spawn('fly');
+      Object.assign(b, { called: true, x: queen.x, y: queen.y, heading: this.range(0, TAU) });
+    }
+    return n;
+  }
+
+  /** Starts an upgrade, or starts it again if it is still working. */
+  use(type, { x, y }) {
+    this.active[type] = UPGRADES[type];
+    if (type !== 'honey') return;
+    const { w, h, top } = this.bounds;
+    const r = HONEY.r * this.u;
+    this.honey = { x: clamp(x, r, w - r), y: clamp(y, top + r, h - r), r };
+    // Everybody smells it at once: flies take off and choose where to land again.
+    for (const b of this.bugs) {
+      if (likesHoney(b)) { b.stuck = false; this.takeOff(b, this.range(0.1, 0.8)); }
+    }
+  }
+
+  updateUpgrades(dt) {
+    for (const type of Object.keys(this.active)) {
+      if ((this.active[type] -= dt) <= 0) delete this.active[type];
+    }
+    if (this.honey && !this.active.honey) {
+      this.honey = null;
+      for (const b of this.bugs) b.stuck = false;
+    }
+    if (this.parcel && (this.parcel.left -= dt) <= 0) this.parcel = null;
+    if (!this.round.upgrades.length || (this.parcelIn -= dt) > 0) return;
+    this.parcelIn = this.range(...PARCEL_EVERY);
+    const { w, h, top } = this.bounds;
+    const r = 34 * this.u;
+    this.parcel = {
+      type: this.pick(this.round.upgrades), r, left: PARCEL_STAY,
+      x: this.range(r * 2, w - r * 2), y: this.range(top + 70 + r, h - r * 2),
+    };
   }
 
   /** Returns the special bug that has just arrived, if any. */
@@ -185,11 +261,13 @@ export class World {
     for (const p of this.pending.filter((p) => p.in <= 0)) this.spawn(p.type);
     this.pending = this.pending.filter((p) => p.in > 0);
 
+    this.updateUpgrades(dt);
     this.updateNerves(dt, pointer);
+    const pace = this.active.spray ? dt * SPRAY_TEMPO : dt; // for bugs only, the timers above keep real time
     for (const b of this.bugs) {
-      if ((b.stay -= dt) <= 0) this.leave(b, dt);
-      else if (b.state === 'air') this.updateAir(b, dt);
-      else this.updateGround(b, dt);
+      if ((b.stay -= dt) <= 0) this.leave(b, pace);
+      else if (b.state === 'air') this.updateAir(b, pace);
+      else this.updateGround(b, pace);
     }
     this.bugs = this.bugs.filter((b) => !b.gone);
     this.separate(dt);
@@ -217,7 +295,7 @@ export class World {
     this.lastPointer = { x: pointer.x, y: pointer.y };
     if (this.hoverTime < 0.7) return;
     for (const b of this.bugs) {
-      if (!MOVES[b.type].skittish || b.state === 'air') continue;
+      if (!MOVES[b.type].skittish || b.stuck || b.state === 'air') continue;
       if (Math.hypot(b.x - pointer.x, b.y - pointer.y) > 110 * this.u) continue;
       if (this.rng() < this.round.nerves * dt * 2) this.takeOff(b, this.range(0.8, 2.2), true);
     }
@@ -227,6 +305,12 @@ export class World {
     const mv = MOVES[b.type];
     b.z = Math.max(0, b.z - dt * 5);
     b.timer -= dt;
+    if (this.honey && likesHoney(b) && Math.hypot(b.x - this.honey.x, b.y - this.honey.y) < this.honey.r) {
+      Object.assign(b, { stuck: true, state: 'idle', speed: 0, target: null });
+      b.timer = Math.max(b.timer, 0.3);
+      b.wing += dt * 6; // it struggles
+      return;
+    }
 
     if (b.state === 'idle') {
       b.speed = 0;
@@ -303,7 +387,7 @@ export class World {
 
   /** Grounded bugs gently push apart so they do not stand on one another. */
   separate(dt) {
-    const g = this.bugs.filter((b) => b.state !== 'air');
+    const g = this.bugs.filter((b) => b.state !== 'air' && !b.stuck);
     for (let i = 0; i < g.length; i++) {
       for (let j = i + 1; j < g.length; j++) {
         const a = g[i];
@@ -324,7 +408,7 @@ export class World {
 export const unitFor = (w, h) => clamp(Math.min(w / 1200, h / 760), 0.55, 1.6);
 
 /** head: { w, h, angle } in pixels. Tested in the local space of the swatter head. */
-export function isUnderSwatter(bug, x, y, head) {
+export function isUnderSwatter(bug, x, y, head, core = FLYING_CORE) {
   const c = Math.cos(-head.angle);
   const s = Math.sin(-head.angle);
   const dx = bug.x - x;
@@ -332,7 +416,7 @@ export function isUnderSwatter(bug, x, y, head) {
   const lx = Math.abs(dx * c - dy * s);
   const ly = Math.abs(dx * s + dy * c);
   const flying = bug.z > 0.4;
-  const k = flying ? FLYING_CORE : 1;
+  const k = flying ? core : 1;
   const margin = flying ? 0 : bug.r * 0.45;
   return lx <= (head.w / 2) * k + margin && ly <= (head.h / 2) * k + margin;
 }

@@ -11,6 +11,7 @@ const FLY_SKIN = {
 
 const GOLD_SKIN = { body: '#d08a0a', shine: '#fff0a0', eye: '#7a1f12', wing: 'rgba(255,226,120,0.6)' };
 const CLOCK_SKIN = { body: '#4a2a6b', shine: '#b48ae0', eye: '#e8a91c' };
+const QUEEN_SKIN = { body: '#3a1236', shine: '#b04a94', eye: '#e8a91c', wing: 'rgba(240,205,235,0.55)' };
 const HORSEFLY_SKIN = { body: '#4b3a2c', shine: '#a08a6c', eye: '#2f9e62' };
 
 function ellipse(c, x, y, rx, ry, rot = 0) {
@@ -243,6 +244,41 @@ function drawHorsefly(c, bug) {
   c.restore();
 }
 
+/** The queen: a heavy striped abdomen, a crown, and more plasters with every strike. */
+function drawQueen(c, bug) {
+  c.fillStyle = '#5a1d50';
+  ellipse(c, -0.72, 0, 0.78, 0.62);
+  c.fill();
+  c.strokeStyle = '#e8a91c';
+  c.lineWidth = 0.07;
+  c.beginPath();
+  for (const x of [-1.2, -0.95, -0.7]) { c.moveTo(x, -0.44); c.quadraticCurveTo(x - 0.14, 0, x, 0.44); }
+  c.stroke();
+  drawFly(c, bug, QUEEN_SKIN);
+  const wounds = bug.full ? Math.floor((1 - bug.hitsLeft / bug.full) * 5) : 0;
+  for (const [x, y, a] of [[-0.3, 0.2, 0.7], [-0.75, -0.25, -0.5], [0.18, -0.16, 0.3], [-0.95, 0.22, 1]].slice(0, wounds)) {
+    c.save();
+    c.translate(x, y);
+    c.rotate(a);
+    c.fillStyle = '#ffe3c2';
+    c.strokeStyle = '#1d1512';
+    c.lineWidth = 0.035;
+    c.beginPath(); c.roundRect(-0.24, -0.075, 0.48, 0.15, 0.06); c.fill(); c.stroke();
+    c.restore();
+  }
+  c.fillStyle = '#ffd45c';
+  c.strokeStyle = '#1d1512';
+  c.lineWidth = 0.05;
+  c.lineJoin = 'round';
+  c.beginPath();
+  for (const [x, y] of [[0.78, -0.3], [1.2, -0.36], [1.02, -0.16], [1.3, 0], [1.02, 0.16], [1.2, 0.36], [0.78, 0.3]]) c.lineTo(x, y);
+  c.closePath();
+  c.fill();
+  c.stroke();
+  c.fillStyle = '#c8321d';
+  for (const y of [-0.17, 0, 0.17]) { ellipse(c, 0.89, y, 0.045, 0.045); c.fill(); }
+}
+
 function stripes(c, clip, color, xs, width) {
   c.save();
   clip();
@@ -380,7 +416,7 @@ function drawLadybug(c, bug) {
 }
 
 const ART = {
-  fly: (c, bug) => drawFly(c, bug), gold: drawGoldFly, clock: drawClockFly, horsefly: drawHorsefly,
+  fly: (c, bug) => drawFly(c, bug), gold: drawGoldFly, clock: drawClockFly, horsefly: drawHorsefly, queen: drawQueen,
   wasp: drawWasp, bee: drawBee, ladybug: drawLadybug,
 };
 
@@ -409,7 +445,7 @@ export function drawBug(c, bug) {
 }
 
 const GLINT = {
-  fly: 'rgba(255,92,60,0.75)', gold: 'rgba(255,214,70,0.95)', clock: 'rgba(196,150,255,0.9)', horsefly: 'rgba(90,230,150,0.85)',
+  fly: 'rgba(255,92,60,0.75)', gold: 'rgba(255,214,70,0.95)', clock: 'rgba(196,150,255,0.9)', horsefly: 'rgba(90,230,150,0.85)', queen: 'rgba(255,214,70,0.95)',
 };
 
 /** Eye glint in the dark (night round), drawn above the darkness. */

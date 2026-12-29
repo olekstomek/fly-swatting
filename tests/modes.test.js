@@ -10,13 +10,19 @@ const settings = { mode: 'full', seconds: 90, quickRound: 'garden' };
 
 test('the full game has all rounds and a ranking for its length', () => {
   const g = planGame(settings, day(0));
-  assert.deepEqual([g.rounds, g.board, g.seconds], [ROUNDS, '90', 90]);
+  assert.deepEqual([g.rounds.map((r) => r.id), g.board, g.seconds], [ROUNDS.map((r) => r.id), 'full-90', 90]);
 });
 
 test('a quick game is one chosen round with its own ranking', () => {
   const g = planGame({ ...settings, mode: 'quick' }, day(0));
   assert.deepEqual([g.rounds.map((r) => r.scene), g.board, g.seconds], [['garden'], 'garden-90', 90]);
   assert.equal(planGame({ ...settings, mode: 'quick', quickRound: 'gone' }, day(0)).rounds[0], ROUNDS[0]);
+});
+
+test('the queen needs more strikes in longer rounds', () => {
+  const hits = (seconds) => planGame({ ...settings, seconds }, day(0)).rounds.at(-1).queenHits;
+  assert.ok(hits(30) < hits(60) && hits(60) < hits(120));
+  assert.equal(planGame({ mode: 'quick', seconds: 60, quickRound: 'dump' }, day(0)).rounds[0].queenHits, hits(60));
 });
 
 test('the daily challenge ignores the chosen length and has a ranking for the day', () => {
@@ -35,6 +41,7 @@ test('challenges and scenes do not repeat for a month', () => {
   for (let n = 0; n < 32; n++) {
     const { id, round } = dailyChallenge(day(n));
     seen.add(`${id} ${round.scene}`);
+    assert.ok(!round.boss);
     if (id === 'blackout') assert.notEqual(round.scene, 'night', 'it is already dark there');
   }
   assert.equal(seen.size, 32);

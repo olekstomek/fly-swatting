@@ -560,7 +560,84 @@ const night = {
   },
 };
 
-export const SCENES = { kitchen, desktop, garden, servers, night };
+// ---------- 6. Rubbish dump at dusk: the queen's court ----------
+const dump = {
+  attractors: [{ x: 0.2, y: 0.72, r: 90 }, { x: 0.52, y: 0.5, r: 100 }, { x: 0.82, y: 0.68, r: 90 }],
+  paint(c, w, h, u, txt) {
+    const rnd = seeded(66);
+    const sky = c.createLinearGradient(0, 0, 0, h * 0.6);
+    sky.addColorStop(0, '#8c5a9c');
+    sky.addColorStop(0.6, '#e58a72');
+    sky.addColorStop(1, '#f7c27a');
+    c.fillStyle = sky;
+    c.fillRect(0, 0, w, h);
+    disc(c, w * 0.74, h * 0.27, 62 * u, '#ffe3a3');
+    // heaps, the nearest one the darkest
+    [['#b98379', 0.36, 0.05], ['#97685f', 0.5, 0.06], ['#7a534c', 0.66, 0.04]].forEach(([fill, level, wave], k) => {
+      c.fillStyle = fill;
+      c.beginPath();
+      c.moveTo(0, h);
+      for (let x = 0; x <= w + 40 * u; x += 40 * u) c.lineTo(x, h * (level + wave * Math.sin((x / w) * 7 + k * 2)) + rnd() * 14 * u);
+      c.lineTo(w, h);
+      c.fill();
+    });
+    const at = (x, y, rot, draw) => { c.save(); c.translate(w * x, h * y); c.rotate(rot); shadowed(c, u, draw, 6, 9, 14); c.restore(); };
+    const bag = (x, y, k, fill) => {
+      at(x, y, 0, () => blob(c, 0, 0, 88 * u * k, rnd, fill, 0.25));
+      at(x, y, 0.2, () => { c.fillStyle = fill; c.beginPath(); c.moveTo(-14 * u, -70 * u * k); c.lineTo(-28 * u, -112 * u * k); c.lineTo(26 * u, -108 * u * k); c.lineTo(12 * u, -70 * u * k); c.fill(); });
+      oval(c, w * x - 26 * u * k, h * y - 26 * u * k, 22 * u * k, 9 * u * k, -0.7, 'rgba(255,255,255,0.2)');
+    };
+    bag(0.13, 0.55, 1, '#4c5a78');
+    bag(0.9, 0.52, 1.1, '#5d4a6e');
+    bag(0.31, 0.88, 0.9, '#3f6b63');
+    // tin can
+    at(0.7, 0.86, -0.3, () => {
+      box(c, -34 * u, -46 * u, 68 * u, 92 * u, 6 * u, '#c9c4bb');
+      c.fillStyle = '#c8321d'; c.fillRect(-34 * u, -24 * u, 68 * u, 48 * u);
+      oval(c, 0, -46 * u, 34 * u, 10 * u, 0, '#8d8a86');
+    });
+    c.save();
+    c.translate(w * 0.7, h * 0.86); c.rotate(-0.3);
+    c.fillStyle = '#fff8e8'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.font = `700 ${19 * u}px "Barlow Semi Condensed", sans-serif`;
+    c.fillText(txt.tin, 0, 0);
+    c.restore();
+    // fish bone
+    at(0.48, 0.75, 0.25, () => {
+      c.strokeStyle = '#f7eed8'; c.lineWidth = 7 * u; c.lineCap = 'round';
+      c.beginPath(); c.moveTo(-70 * u, 0); c.lineTo(62 * u, 0);
+      for (let i = -2; i <= 2; i++) { c.moveTo(i * 23 * u, -26 * u); c.lineTo(i * 23 * u - 9 * u, 26 * u); }
+      c.stroke();
+      c.fillStyle = '#f7eed8';
+      c.beginPath(); c.moveTo(60 * u, -26 * u); c.lineTo(106 * u, 0); c.lineTo(60 * u, 26 * u); c.fill();
+      c.beginPath(); c.moveTo(-66 * u, 0); c.lineTo(-100 * u, -26 * u); c.lineTo(-100 * u, 26 * u); c.fill();
+    });
+    disc(c, w * 0.48 + 74 * u, h * 0.75 + 12 * u, 5 * u, '#1d1b1a');
+    // apple core and a banana peel
+    at(0.2, 0.75, -0.2, () => {
+      oval(c, 0, -34 * u, 30 * u, 15 * u, 0, '#c8321d');
+      oval(c, 0, 34 * u, 28 * u, 14 * u, 0, '#c8321d');
+      box(c, -13 * u, -34 * u, 26 * u, 68 * u, 10 * u, '#f7ead0');
+      box(c, -3 * u, -62 * u, 6 * u, 24 * u, 3 * u, '#5b3a1e');
+    });
+    at(0.84, 0.77, 0.1, () => {
+      for (const a of [-1.1, -0.2, 0.7]) {
+        c.save(); c.rotate(a);
+        c.fillStyle = '#f0c52e';
+        c.beginPath(); c.moveTo(-12 * u, 0); c.quadraticCurveTo(-28 * u, 56 * u, 8 * u, 94 * u); c.quadraticCurveTo(22 * u, 46 * u, 12 * u, 0); c.fill();
+        c.restore();
+      }
+      disc(c, 0, 0, 15 * u, '#a5791a');
+    });
+    // the throne: a worn cushion in the middle
+    at(0.52, 0.5, 0, () => blob(c, 0, 0, 112 * u, seeded(7), '#a8324a', 0.12));
+    at(0.52, 0.5, 0, () => blob(c, 0, -5 * u, 88 * u, seeded(8), '#c84a62', 0.12));
+    for (const [dx, dy] of [[-104, -34], [104, -34], [-86, 66], [86, 66]]) disc(c, w * 0.52 + dx * u, h * 0.5 + dy * u, 11 * u, '#e8a91c');
+    vignette(c, w, h, '40,10,30', 0.38);
+  },
+};
+
+export const SCENES = { kitchen, desktop, garden, servers, night, dump };
 
 /** Darkness with a pool of torchlight around the swatter. */
 export function drawDarkness(c, x, y, w, h, u) {
