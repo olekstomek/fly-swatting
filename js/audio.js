@@ -177,6 +177,10 @@ export class Sound {
     [523, 523, 523, 698, 880, 784, 698, 1047].forEach((f, i) => this.tone(f, { at: 0.15 + i * 0.13, dur: 0.24, type: 'square', gain: 0.1 }));
   }
 
+  achievement() {
+    [659, 784, 1047, 1319].forEach((f, i) => this.tone(f, { at: 0.35 + i * 0.1, dur: 0.3, type: 'triangle', gain: 0.17 }));
+  }
+
   jackpot() {
     [1047, 1319, 1568, 2093, 2637].forEach((f, i) => this.tone(f, { at: 0.06 + i * 0.05, dur: 0.16, type: 'triangle', gain: 0.14 }));
   }

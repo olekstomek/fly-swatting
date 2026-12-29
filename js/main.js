@@ -1,4 +1,7 @@
 import {
+  ACHIEVEMENTS, SWATTERS, addProgress, canUse, doneIn, reached, roundProgress, strikeProgress,
+} from './achievements.js';
+import {
   COMBO_TEMPO, COUNTDOWN_STEP, DURATION, ELECTRIC_SCALE, MENU_ROUND, POINTS, QUEEN_TIME_POINTS, ROUNDS, STRIKE_COOLDOWN, UPGRADES,
 } from './config.js';
 import { MESSAGES, detectLanguage } from './i18n.js';
@@ -7,7 +10,7 @@ import { advanceCombo, advanceIdle, advanceMisses, comboBonus, isProtected, scor
 import { World, unitFor } from './world.js';
 import { drawBug, drawBugAt, drawBugShadow, drawEyeGlint } from './bugs-art.js';
 import { drawBadges, drawHealth, drawHoney, drawMist, drawParcel, drawSparks } from './upgrades-art.js';
-import { Swatter } from './swatter.js';
+import { Swatter, drawSwatterIcon } from './swatter.js';
 import { Effects } from './fx.js';
 import { SCENES, drawDarkness, drawGlass } from './scenes.js';
 import { Sound } from './audio.js';
@@ -45,7 +48,7 @@ function safeStorage() {
 const view = { w: 0, h: 0, u: 1, dpr: 1 };
 const pointer = { x: 0, y: 0, over: false };
 const settings = {
-  side: 'front', muted: false, vibration: true, seconds: DURATION.default, mode: 'full', quickRound: ROUNDS[0].scene, language: detectLanguage(navigator.languages),
+  side: 'front', muted: false, vibration: true, seconds: DURATION.default, mode: 'full', quickRound: ROUNDS[0].scene, swatter: 'classic', language: detectLanguage(navigator.languages),
   ...store.settings(),
 };
 /** The dictionary of the current language. */
@@ -110,7 +113,7 @@ function loadRound(next) {
 
 // ---------- game flow ----------
 function startGame(nick) {
-  game = { id: `${Date.now()}-${Math.random()}`, nick, index: 0, score: 0, results: [], ...planGame(settings, new Date()) };
+  game = { id: `${Date.now()}-${Math.random()}`, nick, index: 0, score: 0, results: [], unlocked: [], ...planGame(settings, new Date()) };
   prepareRound();
 }
 
@@ -136,6 +139,39 @@ function prepareRound() {
   setScreen('intro');
   $('intro').showModal();
   drawCast($('introArt'), round.cast);
+}
+
+// ---------- achievements ----------
+let unsaved = {}; // progress since the last write
+const progressNow = () => addProgress(store.progress(), unsaved);
+
+/** "Handful (swatter: frying pan)" */
+function unlockedName(id) {
+  const m = t();
+  const swatterId = Object.keys(SWATTERS).find((s) => SWATTERS[s] === id);
+  return m.achievements[id].name + (swatterId ? ` (${m.newSwatter(m.swatterNames[swatterId])})` : '');
+}
+
+/** Adds progress and celebrates the achievements it completes. */
+function progressed(more) {
+  const before = doneIn(progressNow());
+  unsaved = addProgress(unsaved, more);
+  const fresh = doneIn(progressNow()).filter((id) => !before.includes(id));
+  if (!fresh.length) return;
+  game.unlocked.push(...fresh);
+  saveProgress();
+  sound.achievement();
+  const names = fresh.map(unlockedName);
+  names.forEach((name, i) => { // one line each, so that they stay readable on a phone
+    fx.word(t().unlocked(name), view.w / 2, view.h * 0.86 - (names.length - 1 - i) * 46, { size: 40, color: '#ffd45c', life: 2.4, rise: 10, tilt: 0, delay: 0.3 });
+  });
+  $('achieved').textContent = t().unlocked(names.join(', '));
+}
+
+function saveProgress() {
+  if (!Object.keys(unsaved).length) return;
+  store.addProgress(unsaved);
+  unsaved = {};
 }
 
 /** Name of the current round, or of the daily challenge. */
@@ -224,6 +260,11 @@ function roundStats() {
 
 function endRound() {
   fx.texts = [];
+  progressed(roundProgress(game.stats, {
+    guarded: Object.keys(round.count).some(isProtected),
+    day: game.challenge ? game.board.slice('daily-'.length) : null,
+  }));
+  saveProgress();
   const m = t();
   game.results.push({ scene: round.scene, points: game.stats.points });
   if (game.rounds.length === 1) return finishGame();
@@ -238,11 +279,14 @@ function endRound() {
 
 /** The page may never come back, or it may return from the back/forward cache and play on. */
 function keepUnfinished() {
+  saveProgress();
   if (screen === 'final' || !worthSaving(game)) return;
   store.saveUnfinished(game.id, { nick: game.nick, score: game.score, rounds: game.index + 1, board: game.board });
 }
 
 function finishGame() {
+  if (game.score < 0) progressed({ debt: 1 });
+  saveProgress();
   store.dropUnfinished(game.id);
   const res = store.saveResult(game.nick, game.score, game.index + 1, game.board);
   const m = t();
@@ -254,6 +298,8 @@ function finishGame() {
       ? m.newRecord(game.nick, res.rank)
       : m.oldRecord(game.nick, fmt(store.find(game.nick).bests[game.board].score));
   fillStats($('finalRounds'), game.rounds.length === 1 ? roundStats() : game.results.map((r) => [m.rounds[r.scene].name, signed(r.points)]));
+  $('finalNew').hidden = !game.unlocked.length;
+  $('finalNew').textContent = m.unlocked(game.unlocked.map(unlockedName).join(', '));
   setScreen('final');
   $('final').showModal();
   if (res.record && game.score > 0) { fx.confetti(view.w, view.u); sound.combo(); }
@@ -278,6 +324,7 @@ function toMenu() {
   loadRound(MENU_ROUND);
   setScreen('menu');
   drawHero(); // the window may have changed its size during the game
+  renderTrophiesButton();
   renderMode(); // the daily challenge may have changed at midnight
 }
 
@@ -420,6 +467,7 @@ function strike() {
   }
   const queen = queenOf(hits);
   if (queen) queenFell(queen, res);
+  progressed(strikeProgress({ hits, flies: res.flies, opened }));
 }
 
 /** The boss round ends at once, and the time left turns into points. `strike` is the score of the last strike. */
@@ -500,7 +548,7 @@ function render() {
   }
   SCENES[round.scene].animate?.(ctx, w, h, u, fx.reduced ? 0 : sceneTime);
   // From inside the monitor the swatter sits behind the bugs, and dead ones stick to the glass in front of it.
-  if (showSwatter && inside) swatter.draw(ctx, pointer.x, pointer.y, cfg, u, 'inside');
+  if (showSwatter && inside) swatter.draw(ctx, pointer.x, pointer.y, cfg, u, 'inside', settings.swatter);
   fx.drawBelow(ctx);
   if (world.honey) drawHoney(ctx, world.honey, world.active.honey ?? 0);
 
@@ -510,7 +558,7 @@ function render() {
 
   if (inside) drawGlass(ctx, w, h);
   fx.drawAbove(ctx, u);
-  if (showSwatter && !inside) swatter.draw(ctx, pointer.x, pointer.y, cfg, u, 'front');
+  if (showSwatter && !inside) swatter.draw(ctx, pointer.x, pointer.y, cfg, u, 'front', settings.swatter);
   if (showSwatter && world.active.electric) {
     drawSparks(ctx, pointer.x, pointer.y, Swatter.head(cfg, u, settings.side), u, fx.reduced);
   }
@@ -706,6 +754,54 @@ vibrationBoxes.forEach((box) => box.addEventListener('change', () => setVibratio
 // Desktop Chrome has the API too, but nothing to vibrate with.
 for (const label of document.querySelectorAll('[data-vibration]')) label.hidden = !(haptics.supported && touchScreen.matches);
 
+// ---------- achievements and swatters in the menu ----------
+function setSwatter(id) {
+  settings.swatter = canUse(id, progressNow()) ? id : 'classic';
+  store.saveSettings({ swatter: settings.swatter });
+}
+
+function renderTrophiesButton() {
+  $('trophiesBtn').textContent = t().trophiesOpen(doneIn(progressNow()).length, Object.keys(ACHIEVEMENTS).length);
+}
+
+function renderTrophies() {
+  const m = t();
+  const progress = progressNow();
+  $('swatterList').replaceChildren(...Object.entries(SWATTERS).map(([id, needs]) => {
+    const label = el('label');
+    const input = el('input');
+    Object.assign(input, { type: 'radio', name: 'swatter', value: id, checked: id === settings.swatter, disabled: !canUse(id, progress) });
+    input.addEventListener('change', () => setSwatter(id));
+    const card = el('span', undefined, 'card');
+    const cv = el('canvas');
+    cv.setAttribute('aria-hidden', 'true');
+    drawSwatterIcon(sketchCanvas(cv, 72, 84), id, 36, 42, 84, '#1f6b8f');
+    card.append(cv, m.swatterNames[id]);
+    if (input.disabled) card.append(el('small', m.achievements[needs].name));
+    label.append(input, card);
+    return label;
+  }));
+  $('trophyList').replaceChildren(...Object.entries(ACHIEVEMENTS).map(([id, { goal }]) => {
+    const now = reached(id, progress);
+    const li = el('li', undefined, now >= goal ? 'done' : '');
+    const text = el('div');
+    text.append(el('b', m.achievements[id].name), el('p', m.achievements[id].how));
+    li.append(text, el('span', `${now}/${goal}`, 'count'));
+    if (now < goal && goal > 1) {
+      const bar = el('progress');
+      Object.assign(bar, { max: goal, value: now });
+      bar.setAttribute('aria-label', m.achievements[id].name);
+      li.append(bar);
+    }
+    return li;
+  }));
+}
+$('trophiesBtn').addEventListener('click', () => {
+  renderTrophies();
+  $('trophies').showModal();
+  $('trophies').scrollTop = 0;
+});
+
 function setSeconds(value) {
   const { min, max, step } = DURATION;
   const wanted = Number(value) || DURATION.default;
@@ -756,6 +852,7 @@ function setLanguage(language) {
     b.setAttribute('aria-pressed', String(b.dataset.language === settings.language));
   }
   renderPrices();
+  renderTrophiesButton();
   $('quickRound').replaceChildren(...ROUNDS.map((r) => {
     const o = el('option', roundText(r).name);
     o.value = r.scene;
@@ -818,6 +915,7 @@ function loadInitial() {
   setMuted(Boolean(settings.muted));
   setVibration(Boolean(settings.vibration));
   setMode({});
+  setSwatter(settings.swatter);
   setLanguage(settings.language);
   drawHero();
   setScreen('menu');

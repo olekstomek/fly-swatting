@@ -83,6 +83,7 @@
           <label><input type="radio" name="side" value="inside"><span data-i18n="sideInside">from inside the monitor</span></label>
         </fieldset>
         <label class="check" data-vibration hidden><input type="checkbox"><span data-i18n="vibration">Vibration</span></label>
+        <button type="button" class="btn btn-quiet trophies" id="trophiesBtn"></button>
       </form>
     </section>
 
@@ -116,6 +117,18 @@
     </form>
   </dialog>
 
+  <dialog id="trophies" class="label" aria-labelledby="trophiesTitle">
+    <form method="dialog">
+      <h1 id="trophiesTitle" data-i18n="trophies">Achievements</h1>
+      <fieldset class="swatters">
+        <legend data-i18n="swatters">Your swatter</legend>
+        <div id="swatterList"></div>
+      </fieldset>
+      <ul id="trophyList"></ul>
+      <button class="btn" value="close" data-i18n="close">Close</button>
+    </form>
+  </dialog>
+
   <dialog id="pause" class="label" aria-labelledby="pauseTitle">
     <form method="dialog">
       <h1 id="pauseTitle" data-i18n="pauseTitle">Paused</h1>
@@ -140,6 +153,7 @@
       <h1 id="finalTitle"></h1>
       <p class="big-points"><span id="finalPoints"></span></p>
       <p id="finalNote" class="lead"></p>
+      <p id="finalNew" class="new-trophies" hidden></p>
       <dl id="finalRounds" class="stats"></dl>
       <button class="btn" value="again" autofocus data-i18n="again">Play again</button>
       <button class="btn btn-quiet" value="menu" data-i18n="toMenu">Menu and ranking</button>
@@ -147,6 +161,7 @@
   </dialog>
 
   <p id="announcer" class="sr-only" aria-live="polite"></p>
+  <p id="achieved" class="sr-only" aria-live="polite"></p>
   <noscript>This game needs JavaScript.</noscript>
 </body>
 </html>

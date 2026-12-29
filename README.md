@@ -66,6 +66,9 @@ round), the daily challenge one for every day.
 
 Controls: left mouse button (or space) to swat, `P`/`Esc` pause, `M` swatter side, `S` sound.
 On a touch screen a tap swats. At night a finger only moves the torch, and a double tap swats.
+Achievements count over all games in the browser, whatever the nick. Five of them unlock another look of the swatter
+(slipper, frying pan, newspaper, racket, golden); all looks hit the same area. The menu shows the progress.
+
 Phones that support it (Chrome on Android does) vibrate on hits; the switch is in the menu and on the pause screen.
 
 ## Where things are
@@ -77,10 +80,11 @@ Phones that support it (Chrome on Android does) vibrate on hits; the switch is i
 - `js/world.js`: bug movement, startling, hits
 - `js/scenes.js`, `js/bugs-art.js`, `js/swatter.js`, `js/fx.js`: drawing
 - `js/audio.js`: sound synthesis
+- `js/achievements.js`: achievements and the swatters they unlock (no DOM)
 - `js/haptics.js`: vibration patterns
 - `js/upgrades-art.js`: parcels, upgrades and the queen's health bar
 - `js/touch.js`: double tap for the night round
-- `js/store.js`: ranking and unfinished games in `localStorage` (key `klap.v2`; `klap.v1` holds scores from
+- `js/store.js`: ranking, achievements and unfinished games in `localStorage` (key `klap.v2`; `klap.v1` holds scores from
   before the combo bonus started to shrink)
 - `js/main.js`: game flow, controls, menu
 

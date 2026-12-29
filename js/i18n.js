@@ -1,5 +1,6 @@
 // All visible text, in English and Polish. Static markup points here with
 // data-i18n (text) and data-i18n-label (aria-label); the rest goes through t().
+import { ACHIEVEMENTS } from './achievements.js';
 import {
   CLOCK_SECONDS, COMBO_BONUS_SECONDS, COMBO_LENGTH, MAX_MULTIPLIER, MISS_LIMIT, ROUNDS, TIME_PENALTY_SECONDS,
 } from './config.js';
@@ -19,6 +20,8 @@ export const pluralPl = (n, one, few, many) => {
 const secondsPl = (n) => pluralPl(n, 'sekunda', 'sekundy', 'sekund');
 /** "+10, +5, +3": the bonuses after the first combo. */
 const laterBonuses = LATER_BONUSES.map((n) => `+${n}`).join(', ');
+
+const goal = (id) => ACHIEVEMENTS[id].goal;
 
 export const MESSAGES = {
   en: {
@@ -42,6 +45,27 @@ export const MESSAGES = {
     sideFront: 'from your side',
     sideInside: 'from inside the monitor',
     vibration: 'Vibration on hits',
+    trophies: 'Achievements', swatters: 'Your swatter', close: 'Close',
+    trophiesOpen: (n, all) => `Achievements and swatters (${n} of ${all})`,
+    unlocked: (names) => `New: ${names}`, newSwatter: (name) => `swatter: ${name}`,
+    swatterNames: { classic: 'classic', slipper: 'slipper', pan: 'frying pan', newspaper: 'newspaper', racket: 'racket', golden: 'golden' },
+    achievements: {
+      first: { name: 'First blood', how: 'Swat a fly.' },
+      hundred: { name: 'Hundred', how: `Swat ${goal('hundred')} flies in total.` },
+      thousand: { name: 'Exterminator', how: `Swat ${goal('thousand')} flies in total.` },
+      handful: { name: 'Handful', how: `Swat ${goal('handful')} flies in one strike.` },
+      combos: { name: 'On a roll', how: `Make ${goal('combos')} combos in one round.` },
+      gold: { name: 'Gold digger', how: 'Swat a golden fly.' },
+      treasure: { name: 'Treasury', how: `Swat ${goal('treasure')} golden flies in total.` },
+      time: { name: 'Watchmaker', how: `Swat ${goal('time')} clock flies in total.` },
+      horseflies: { name: 'Tough love', how: `Finish off ${goal('horseflies')} horseflies in total.` },
+      toolkit: { name: 'Toolkit', how: 'Use honey, the electric swatter and the spray.' },
+      sharp: { name: 'Sharp eye', how: 'Finish a round with at least 15 strikes and 90% accuracy.' },
+      friend: { name: 'Friend of the bees', how: 'Swat 10 flies in a round with protected bugs and hit none of them.' },
+      queen: { name: 'Regicide', how: 'Defeat the Queen of the Flies.' },
+      regular: { name: 'Regular', how: `Play the daily challenge on ${goal('regular')} different days.` },
+      debt: { name: 'In the red', how: 'Finish a game below zero.' },
+    },
     board: (s) => `Top swatters, ${s} s rounds`,
     boardQuick: (name, s) => `${name}, ${s} s`,
     boardDaily: 'Best today',
@@ -151,6 +175,27 @@ export const MESSAGES = {
     sideFront: 'od Twojej strony',
     sideInside: 'od środka monitora',
     vibration: 'Wibracje przy trafieniu',
+    trophies: 'Osiągnięcia', swatters: 'Twoja klapka', close: 'Zamknij',
+    trophiesOpen: (n, all) => `Osiągnięcia i klapki (${n} z ${all})`,
+    unlocked: (names) => `Nowe: ${names}`, newSwatter: (name) => `klapka: ${name}`,
+    swatterNames: { classic: 'klasyczna', slipper: 'kapeć', pan: 'patelnia', newspaper: 'gazeta', racket: 'rakieta', golden: 'złota' },
+    achievements: {
+      first: { name: 'Pierwsza mucha', how: 'Klepnij muchę.' },
+      hundred: { name: 'Setka', how: `Klepnij łącznie ${goal('hundred')} much.` },
+      thousand: { name: 'Pogromca', how: `Klepnij łącznie ${goal('thousand')} much.` },
+      handful: { name: 'Garść', how: `Klepnij ${goal('handful')} much naraz.` },
+      combos: { name: 'Na fali', how: `Zrób ${goal('combos')} combo w jednej rundzie.` },
+      gold: { name: 'Poszukiwacz złota', how: 'Klepnij złotą muchę.' },
+      treasure: { name: 'Skarbiec', how: `Klepnij łącznie ${goal('treasure')} złotych much.` },
+      time: { name: 'Zegarmistrz', how: `Klepnij łącznie ${goal('time')} much z zegarkiem.` },
+      horseflies: { name: 'Twarda ręka', how: `Pokonaj łącznie ${goal('horseflies')} bąków.` },
+      toolkit: { name: 'Złota rączka', how: 'Użyj miodu, elektrycznej klapki i sprayu.' },
+      sharp: { name: 'Sokole oko', how: 'Skończ rundę z co najmniej 15 klapnięciami i celnością 90%.' },
+      friend: { name: 'Przyjaciel pszczół', how: 'Klepnij 10 much w rundzie z owadami pod ochroną i nie traf żadnego z nich.' },
+      queen: { name: 'Królobójca', how: 'Pokonaj Królową Much.' },
+      regular: { name: 'Stały bywalec', how: `Zagraj w wyzwanie dnia w ${goal('regular')} różne dni.` },
+      debt: { name: 'Na minusie', how: 'Skończ grę z wynikiem poniżej zera.' },
+    },
     board: (s) => `Najlepsze klapki, rundy ${s} s`,
     boardQuick: (name, s) => `${name}, ${s} s`,
     boardDaily: 'Najlepsi dzisiaj',

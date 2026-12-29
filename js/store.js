@@ -1,6 +1,8 @@
 // Results and settings in localStorage. The nick is the player's unique key
 // (case-insensitive); each player keeps one best result per board. A board is a separate ranking,
 // such as one round length of the full game or one daily challenge (see modes.js).
+import { addProgress, intactProgress } from './achievements.js';
+
 const KEY = 'klap.v2';
 // Scores from before the shrinking combo bonus cannot be beaten under the current rules, so v2 starts
 // a new ranking. The old data is only read here and stays in the browser untouched.
@@ -8,7 +10,7 @@ const OLD_KEY = 'klap.v1';
 const MAX_PLAYERS = 100;
 const DAILY_KEPT = 14; // days after which the results of a daily challenge are dropped
 
-const empty = () => ({ players: {}, settings: {}, lastNick: '', unfinished: {} });
+const empty = () => ({ players: {}, settings: {}, lastNick: '', unfinished: {}, progress: {} });
 
 /** Players and settings from the old ranking, without its scores. */
 function fromOld(d) {
@@ -20,7 +22,10 @@ function fromOld(d) {
 /** Saved data with any missing or damaged parts left out, so that they cannot stop the game from starting. */
 function intact(d) {
   const players = Object.entries(d.players ?? {}).filter(([, p]) => p?.bests);
-  return { players: Object.fromEntries(players), settings: d.settings ?? {}, lastNick: d.lastNick ?? '', unfinished: d.unfinished ?? {} };
+  return {
+    players: Object.fromEntries(players), settings: d.settings ?? {}, lastNick: d.lastNick ?? '',
+    unfinished: d.unfinished ?? {}, progress: intactProgress(d.progress),
+  };
 }
 
 export function createStore(storage) {
@@ -56,6 +61,13 @@ export function createStore(storage) {
     saveSettings(patch) {
       refresh();
       data.settings = { ...data.settings, ...patch };
+      return write();
+    },
+    /** Progress towards achievements. It belongs to the browser, not to a nick. */
+    progress: () => data.progress,
+    addProgress(more) {
+      refresh();
+      data.progress = addProgress(data.progress, more);
       return write();
     },
     ranking,
