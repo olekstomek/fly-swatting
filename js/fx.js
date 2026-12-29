@@ -22,8 +22,13 @@ export class Effects {
     this.shake = 0;
   }
 
-  word(text, x, y, { size = 44, color = '#fff', stroke = '#1d1b1a', life = 0.75, rise = 40, tilt = rand(-0.2, 0.2), delay = 0 } = {}) {
-    this.texts.push({ text, x, y, size, color, stroke, life, max: life, rise, tilt, delay });
+  word(text, x, y, { size = 44, color = '#fff', stroke = '#1d1b1a', life = 0.75, rise = 40, tilt = rand(-0.2, 0.2), delay = 0, tag = '' } = {}) {
+    this.texts.push({ text, x, y, size, color, stroke, life, max: life, rise, tilt, delay, tag });
+  }
+
+  /** Removes the words shown with this tag before they fade out. */
+  unword(tag) {
+    this.texts = this.texts.filter((t) => t.tag !== tag);
   }
 
   impact(x, y, u, kind) {

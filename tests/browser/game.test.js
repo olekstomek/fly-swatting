@@ -218,9 +218,12 @@ describe('the game in Chrome', { concurrency: 4 }, () => {
     });
     const idleFor = (s) => page.evaluate((v) => { window.klap.game.idle = v; }, s);
 
-    await idleFor(9);
+    const warning = () => page.evaluate(() => window.klap.fx.texts.some((w) => /^SWAT! \d$/.test(w.text)));
+    await idleFor(6.99);
+    await page.waitForFunction(() => window.klap.fx.texts.some((w) => w.text === 'SWAT! 3'));
     await page.mouse.click(600, 400);
     assert.ok((await state()).idle < 1);
+    assert.equal(await warning(), false, 'a strike takes the warning off the screen');
 
     await idleFor(9);
     await page.click('#pauseBtn');

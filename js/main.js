@@ -168,7 +168,7 @@ function tickIdle(dt) {
   game.idle = idle;
   if (warning) {
     sound.count(false);
-    fx.word(m.idleWarning(warning), view.w / 2, view.h * 0.32, { size: 72, color: '#ffd45c', life: 0.9, rise: 0, tilt: 0 });
+    fx.word(m.idleWarning(warning), view.w / 2, view.h * 0.32, { size: 72, color: '#ffd45c', life: 0.9, rise: 0, tilt: 0, tag: 'idle' });
   }
   if (penaltySeconds) {
     loseTime(penaltySeconds, m.idleSaid(penaltySeconds));
@@ -299,6 +299,7 @@ function strike() {
   game.streak = combo.streak;
   game.misses = missed.misses;
   game.idle = 0;
+  fx.unword('idle');
 
   sound.slap(inside);
   fx.impact(x, y, u, res.kind);

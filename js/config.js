@@ -31,8 +31,9 @@ export const STRIKE_COOLDOWN = 0.2;
 
 // gather: 0..1, how keenly bugs cluster around food and each other (higher = easier multi-hits)
 // startle: scare radius of a strike, nerves: how readily flies flee a hovering swatter
-// idleLimit: seconds without a strike before the time penalty. In simulated rounds two flies under one swatter
-// turn up within 2 s, so no limit here forces a bad strike. It is looser in the first round and in the dark.
+// idleLimit: seconds without a strike before the time penalty. In simulated rounds the longest wait for two flies
+// under one swatter was 3.4 s in the first round and 1.5 s in the others, so no limit here forces a bad strike.
+// It is looser in the first round and in the dark.
 export const ROUNDS = [
   {
     id: 1,

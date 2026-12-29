@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ROUNDS } from '../js/config.js';
+import { IDLE_WARNING, ROUNDS } from '../js/config.js';
 import { advanceCombo, advanceIdle, advanceMisses, scoreStrike, worthSaving } from '../js/rules.js';
 
 const bug = (type, size) => ({ type, size });
@@ -72,7 +72,7 @@ test('idling counts down the last 3 s, costs 5 s and starts again', () => {
 });
 
 test('every round has an idle limit that leaves time before the warning', () => {
-  for (const r of ROUNDS) assert.ok(r.idleLimit > 3, r.scene);
+  for (const r of ROUNDS) assert.ok(r.idleLimit > IDLE_WARNING, r.scene);
 });
 
 test('a game is worth saving after any strike or finished round', () => {

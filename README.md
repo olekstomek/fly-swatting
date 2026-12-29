@@ -35,7 +35,7 @@ The game itself has no dependencies; `playwright-core` is used only by the brows
 - Several flies in one strike: the sum times the number of flies, up to ×5.
 - Hitting a protected bug: penalty only, flies from the same strike do not count. The score can go below zero.
 - Three strikes in a row with at least two flies each: +15 s, and bugs in that round speed up by 12%.
-  A miss, a single fly or a penalty breaks the streak.
+  A miss, a single fly or hitting a protected bug breaks the streak. The time penalty for idling does not.
 - Three strikes in a row that hit no fly: −5 s. Swatting only a protected bug counts as a miss too.
 - No strike for too long: −5 s, and the count starts again. The limit is 10 s in the Kitchen, 8 s on the Desktop and in
   the Meadow, 6 s in the Server room and 10 s at Night. The last 3 s are counted down on screen.
