@@ -252,7 +252,7 @@ describe('the game in Chrome', { concurrency: 4 }, () => {
   /** Keeps the scene empty apart from one bug that stands still in the given spot. */
   const only = (page, type, size, x, y) => page.evaluate((b) => {
     const { world } = window.klap;
-    world.round = { ...world.round, startle: 0 };
+    world.round = { ...world.round, startle: 0, nerves: 0 };
     world.pending = [];
     world.specialIn = 99;
     world.bugs = [];
