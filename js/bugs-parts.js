@@ -13,6 +13,9 @@ export const CLOCK_SKIN = { body: '#4a2a6b', shine: '#b48ae0', eye: '#e8a91c', b
 export const QUEEN_SKIN = { body: '#3a1236', shine: '#b04a94', eye: '#e8a91c', belly: '#e0a0d2', wing: 'rgba(240,205,235,0.55)' };
 export const HORSEFLY_SKIN = { body: '#4b3a2c', shine: '#a08a6c', eye: '#2f9e62', belly: '#d9b36a' };
 
+/** A horsefly is drawn bigger than its radius. */
+export const HORSEFLY_SCALE = 1.16;
+
 export function ellipse(c, x, y, rx, ry, rot = 0) {
   c.beginPath();
   c.ellipse(x, y, rx, ry, rot, 0, TAU);

@@ -2,8 +2,8 @@
 // The drawings here show bugs from above. A bug with `belly` set is on the other side of the glass: see bugs-belly.js.
 import { BELLY_ART } from './bugs-belly.js';
 import {
-  CLOCK_SKIN, FLY_SKIN, GOLD_SKIN, HORSEFLY_SKIN, QUEEN_SKIN, TAU, antennae, beeAbdomen, beeFur, bigPlaster, crown, deadEye,
-  ellipse, eyesPlain, goldGlow, queenAbdomen, queenPlasters, stopwatch, waspAbdomen, wingCases, wings,
+  CLOCK_SKIN, FLY_SKIN, GOLD_SKIN, HORSEFLY_SCALE, HORSEFLY_SKIN, QUEEN_SKIN, TAU, antennae, beeAbdomen, beeFur, bigPlaster,
+  crown, deadEye, ellipse, eyesPlain, goldGlow, queenAbdomen, queenPlasters, stopwatch, waspAbdomen, wingCases, wings,
 } from './bugs-parts.js';
 import { isProtected } from './rules.js';
 
@@ -95,7 +95,7 @@ function drawClockFly(c, bug) {
 /** Bigger, striped and green-eyed. After the first strike it wears a plaster. */
 function drawHorsefly(c, bug) {
   c.save();
-  c.scale(1.16, 1.16);
+  c.scale(HORSEFLY_SCALE, HORSEFLY_SCALE);
   drawFly(c, bug, HORSEFLY_SKIN);
   c.fillStyle = '#d9b36a';
   for (const s of [-1, 1]) { ellipse(c, 0.2, s * 0.13, 0.26, 0.05); c.fill(); }

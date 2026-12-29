@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { legPose, stride } from '../js/bugs-belly.js';
+import { legPose } from '../js/bugs-belly.js';
+import { HORSEFLY_SCALE } from '../js/bugs-parts.js';
 import { World } from '../js/world.js';
-import { ROUNDS } from '../js/config.js';
+import { POINTS, ROUNDS } from '../js/config.js';
 
 const LEGS = [-1, 1].flatMap((side) => [0, 1, 2].map((i) => ({ i, side })));
 const holding = (bug) => LEGS.filter(({ i, side }) => legPose(bug, i, side).lift === 0).length;
@@ -12,36 +13,41 @@ test('a walking bug holds the glass with three legs at a time, a flying one with
     assert.equal(holding({ type: 'fly', state: 'walk', z: 0, phase }), 3, `phase ${phase}`);
   }
   assert.equal(holding({ type: 'fly', state: 'air', z: 1, phase: 1 }), 0);
+  // No foot is on the glass right after the take-off and just before the landing, when the bug is already close to it.
+  for (const z of [0, 0.15, 0.39]) assert.equal(holding({ type: 'fly', state: 'air', z, phase: 1 }), 0, `z ${z}`);
   assert.equal(holding({ type: 'wasp', state: 'idle', z: 0, phase: 1 }), 6);
   assert.equal(holding({ type: 'fly', state: 'idle', z: 0, phase: 1, wing: 0 }), 4); // it rubs the front ones
 });
 
 test('a foot on the glass stays put while the bug walks over it', () => {
   const world = new World({ ...ROUNDS[2], count: {}, specials: [], upgrades: [] }, { w: 1200, h: 760, top: 76 });
-  for (const type of ['fly', 'wasp', 'bee', 'ladybug']) {
+  for (const type of Object.keys(POINTS)) {
     world.bugs = [];
     const bug = world.spawn(type);
+    const size = bug.r * (type === 'horsefly' ? HORSEFLY_SCALE : 1);
     // Straight ahead, so that the only thing measured is the step against the distance covered.
-    Object.assign(bug, { x: 100, y: 400, z: 0, heading: 0, state: 'walk', timer: 99 });
+    const ahead = () => Object.assign(bug, { heading: 0, target: { x: 9999, y: 400 } });
+    Object.assign(bug, { x: 100, y: 400, z: 0, state: 'walk', timer: 99 });
+    ahead();
     world.updateGround(bug, 1 / 60); // sets the speed
-    const footX = (i, side) => bug.x + legPose(bug, i, side).foot[0] * bug.r;
+    const feet = () => LEGS.map(({ i, side }) => {
+      const { foot, lift } = legPose(bug, i, side);
+      return { x: bug.x + foot[0] * size, down: lift === 0 };
+    });
     let slip = 0;
-    let steps = 0;
-    for (let n = 0; n < 60; n++) {
-      Object.assign(bug, { heading: 0, target: { x: 1100, y: 400 } });
-      const before = LEGS.map(({ i, side }) => ({ i, side, x: footX(i, side), down: legPose(bug, i, side).lift === 0 }));
+    let walked = 0;
+    for (let n = 0; n < 600; n++) {
+      ahead();
       const { x } = bug;
-      const reach = stride(bug);
+      const before = feet();
       world.updateGround(bug, 1 / 60);
-      const moved = bug.x - x;
-      for (const { i, side, x: was, down } of before) {
-        if (!down || legPose(bug, i, side).lift > 0) continue;
-        // A fly changes its pace all the time, and the length of its step with it: leave that part out.
-        slip += Math.abs(footX(i, side) - was) - Math.abs(stride(bug) - reach) * bug.r > moved * 0.35 ? 1 : 0;
-        steps++;
-      }
+      feet().forEach((foot, k) => {
+        if (!foot.down || !before[k].down) return;
+        slip += foot.x - before[k].x;
+        walked += bug.x - x;
+      });
     }
-    assert.ok(steps > 100, `${type}: ${steps}`);
-    assert.equal(slip, 0, type);
+    assert.ok(walked > 0, type);
+    assert.ok(Math.abs(slip / walked) < 0.08, `${type} slips by ${(100 * slip / walked).toFixed(1)}% of the way`);
   }
 });

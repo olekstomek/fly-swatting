@@ -371,16 +371,38 @@ describe('the game in Chrome', { concurrency: 4 }, () => {
     assert.ok(bellies.length > 0 && bellies.every((image, i) => image !== backs[i]), 'the price list shows the same side as the game');
     await start(page);
     await only(page, 'fly', 'M', 600, 400);
+    await page.evaluate(() => { Math.random = () => 0.25; }); // the bug drops instead of sticking to the glass
     await page.mouse.click(600, 400);
     const killed = () => page.evaluate(() => {
       const { stats } = window.klap.game;
       const { falling, decals } = window.klap.fx;
-      return { flies: stats.flies, marks: decals.length, bellies: falling.every((f) => f.bug.belly) };
+      return { flies: stats.flies, marks: decals.length, bellies: falling.map((f) => f.bug.belly) };
     });
-    assert.deepEqual(await killed(), { flies: 1, marks: 1, bellies: true });
+    assert.deepEqual(await killed(), { flies: 1, marks: 1, bellies: [true] });
     await page.keyboard.press('m');
     await only(page, 'fly', 'M', 200, 600);
     await page.waitForFunction(() => window.klap.world.bugs[0].belly === false);
+  });
+
+  test('from inside the monitor the shadows fall behind the marks on the glass', async (t) => {
+    const page = await open(t);
+    await page.check('[name=side][value=inside]', { force: true });
+    await start(page);
+    await only(page, 'fly', 'M', 600, 400);
+    const red = await page.evaluate(async () => {
+      const { world, view, fx } = window.klap;
+      const [bug] = world.bugs;
+      const mark = { x: bug.x + 20 * view.u, y: bug.y + 42 * view.u }; // in the shadow, but not under the legs
+      const image = new OffscreenCanvas(8, 8);
+      const c = image.getContext('2d');
+      c.fillStyle = '#f00';
+      c.fillRect(0, 0, 8, 8);
+      fx.decals = [{ image, size: 8, ...mark, age: -99, fade: 0 }];
+      fx.texts = [];
+      await new Promise((done) => { requestAnimationFrame(() => requestAnimationFrame(done)); });
+      return document.getElementById('stage').getContext('2d').getImageData(mark.x * view.dpr, mark.y * view.dpr, 1, 1).data[0];
+    });
+    assert.ok(red > 250, `red ${red}`);
   });
 
   test('from below, protected bugs keep their colours', async (t) => {

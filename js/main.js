@@ -556,10 +556,13 @@ function render() {
   SCENES[round.scene].animate?.(ctx, w, h, u, fx.reduced ? 0 : sceneTime);
   // From inside the monitor the swatter sits behind the bugs, and dead ones stick to the glass in front of it.
   if (showSwatter && inside) swatter.draw(ctx, pointer.x, pointer.y, cfg, u, 'inside', settings.swatter);
+  for (const b of world.bugs) b.belly = inside;
+  const drawShadows = () => { for (const b of world.bugs) drawBugShadow(ctx, b, u); };
+  if (inside) drawShadows(); // they fall on the scene, far behind the marks on the glass
   fx.drawBelow(ctx);
   if (world.honey) drawHoney(ctx, world.honey, world.active.honey ?? 0);
 
-  for (const b of world.bugs) { b.belly = inside; drawBugShadow(ctx, b, u); }
+  if (!inside) drawShadows();
   // Flying bugs are closer to the player, but from inside the monitor it is the walking ones that sit on the glass.
   const flying = world.bugs.filter((b) => b.z >= 0.4);
   const walking = world.bugs.filter((b) => b.z < 0.4);

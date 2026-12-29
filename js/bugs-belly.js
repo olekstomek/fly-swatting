@@ -1,8 +1,8 @@
 // Bugs seen from below, through the glass they walk on: belly, six legs with joints, and feet that stick to it.
 // Local space as in bugs-art.js: bug radius = 1, head towards +x. No DOM here, so the gait can be tested in Node.
 import {
-  CLOCK_SKIN, FLY_SKIN, GOLD_SKIN, HORSEFLY_SKIN, QUEEN_SKIN, TAU, antennae, beeAbdomen, beeFur, bigPlaster, crown, deadEye,
-  ellipse, eyesPlain, goldGlow, queenAbdomen, queenPlasters, stopwatch, waspAbdomen, wingCases, wings,
+  CLOCK_SKIN, FLY_SKIN, GOLD_SKIN, HORSEFLY_SCALE, HORSEFLY_SKIN, QUEEN_SKIN, TAU, antennae, beeAbdomen, beeFur, bigPlaster,
+  crown, deadEye, ellipse, eyesPlain, goldGlow, queenAbdomen, queenPlasters, stopwatch, waspAbdomen, wingCases, wings,
 } from './bugs-parts.js';
 
 // Front, middle and hind leg: where it starts on the belly and where the foot rests.
@@ -19,7 +19,8 @@ const LEGS = [
 export function stride(bug) {
   if (!bug.speed || !bug.r) return 0.25;
   const v = bug.speed / bug.r;
-  return Math.min(0.42, (Math.PI * v) / (4 + v / 0.35) / 2);
+  const scale = bug.type === 'horsefly' ? HORSEFLY_SCALE : 1;
+  return Math.min(0.42, (Math.PI * v) / (4 + v / 0.35) / 2 / scale);
 }
 
 /**
@@ -34,9 +35,11 @@ export function legPose(bug, i, side, reach = 1) {
   if (bug.dead) {
     x += 0.22 * Math.sin(i * 2.3 + side); // flattened, every leg its own way
     y *= 1.12;
-  } else if (bug.z > 0.4) {
-    x = x * 0.55 - 0.32; // folded back in flight
-    y *= 0.62;
+  } else if (bug.state === 'air' || bug.z > 0.4) {
+    // Folded back in flight, and stretched out again just before landing. No foot touches the glass until the bug lands.
+    const fold = Math.min(1, bug.z / 0.4);
+    x -= (x * 0.45 + 0.32) * fold;
+    y *= 1 - 0.38 * fold;
     lift = 1;
   } else if (bug.state === 'walk') {
     const turn = (bug.phase / TAU + ((i + (side > 0 ? 1 : 0)) % 2) / 2) % 1;
@@ -154,7 +157,7 @@ function drawClockFly(c, bug) {
 
 function drawHorsefly(c, bug) {
   c.save();
-  c.scale(1.16, 1.16);
+  c.scale(HORSEFLY_SCALE, HORSEFLY_SCALE);
   flyBody(c, bug, HORSEFLY_SKIN);
   if (bug.hitsLeft < 2) bigPlaster(c);
   flyLegs(c, bug, HORSEFLY_SKIN);
