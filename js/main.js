@@ -117,7 +117,7 @@ function prepareRound() {
   game.misses = 0;
   game.idle = 0;
   game.unlockedBefore = game.unlocked.length;
-  game.stats = { points: 0, strikes: 0, hits: 0, flies: 0, best: 0, combos: 0, timePenalties: 0, penalties: 0, specials: 0 };
+  game.stats = { points: 0, strikes: 0, hits: 0, flies: 0, best: 0, combos: 0, timePenalties: 0, penalties: 0, specials: 0, shield: 0, hideout: 0 };
   refreshHud(true);
   $('introNo').textContent = game.rounds.length > 1 ? round.id : '';
   $('introTitle').textContent = playedName();
@@ -253,7 +253,11 @@ function roundStats() {
     [m.statCombos, s.combos],
     [m.statSpecials, s.specials],
     [m.statLost, s.timePenalties],
-    ...(round.boss ? [[m.statQueen, s.queen ? m.queenDown : m.queenLeft(queenOf(world.bugs).hitsLeft)]] : []),
+    ...(round.boss ? [
+      [m.statQueen, s.queen ? m.queenDown : m.queenLeft(queenOf(world.bugs).hitsLeft)],
+      [m.statShield, s.shield],
+      [m.statHideout, s.hideout],
+    ] : []),
     ...(Object.keys(round.count).length > 1 ? [[m.statProtected, s.penalties]] : []),
   ];
 }
@@ -389,6 +393,7 @@ function strike() {
 
   s.strikes++;
   if (res.flies || hurt.length || opened || blocked === 'shield') s.hits++;
+  if (blocked) s[blocked]++; // strikes that the queen took on her shield or in a hideout
   s.flies += res.flies;
   s.best = Math.max(s.best, res.flies);
   s.penalties += res.guarded;

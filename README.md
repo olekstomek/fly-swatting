@@ -57,7 +57,7 @@ round), the daily challenge one for every day.
   go to one, but has to leave it after 3 s and does not return on purpose for 4 s. Striking only her in a hideout is a miss.
 - Outside the hideouts, a strike has a 35% chance to land on the queen's shield, which then stays up for 1.2 s. After that
   the next strike that reaches her outside a hideout always hurts. A strike on the shield is neither a hit nor a miss:
-  it leaves both streaks as they were and does not lower the accuracy.
+  it leaves both streaks as they were and does not lower the accuracy. The round summary counts the strikes blocked each way.
 - Several flies in one strike: the sum times the number of flies, up to ×5.
 - Hitting a protected bug: penalty only, flies from the same strike do not count. The score can go below zero.
 - Three strikes in a row with at least two flies each make a combo: bugs in that round speed up by 12% and you get extra time.

@@ -568,6 +568,16 @@ describe('the game in Chrome', { concurrency: 4 }, () => {
     const hidden = await strikeQueen(() => { window.klap.world.hideouts = [{ x: 600, y: 400, r: 120 }]; });
     assert.deepEqual([hidden.misses, hidden.hits, hidden.strikes, hidden.left], [2, 1, 2, 12]);
     assert.ok(hidden.words.some((w) => ['SAFE HERE!', 'HIDDEN!'].includes(w)), hidden.words.join());
+    await strikeQueen(() => { window.klap.world.hideouts = [{ x: 600, y: 400, r: 120 }]; });
+    await page.evaluate(() => { window.klap.game.time = 0.01; });
+    await page.waitForSelector('#final[open]');
+    const summary = await page.textContent('#finalRounds');
+    assert.match(summary, /Strikes on her shield1Strikes at her hideout2/);
+    const { scrollHeight, clientHeight } = await page.evaluate(() => {
+      const { scrollHeight, clientHeight } = document.querySelector('#final');
+      return { scrollHeight, clientHeight };
+    });
+    assert.ok(scrollHeight <= clientHeight, `the buttons need scrolling: ${scrollHeight} > ${clientHeight}`);
   });
 
   test('a wasp under the last strike costs its own points, not those for the queen', async (t) => {
