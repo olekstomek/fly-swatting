@@ -3,6 +3,8 @@
 Flies walk across your monitor, and your cursor is a swatter. A browser arcade game with six rounds, a boss,
 a daily challenge and achievements, for a mouse or a touch screen, in English and Polish.
 
+**Play it at <https://olekstomek.github.io/fly-swatting/>.**
+
 ![A strike at four flies on the desktop from round 2, worth 320 points](docs/screenshots/desktop.webp)
 
 It is plain HTML, CSS and JavaScript (ES modules), with no build step and no dependencies. All art is drawn on a canvas
@@ -170,13 +172,12 @@ Adding `?debug` to the address exposes the game state in the console as `window.
 
 ## Deploying to GitHub Pages
 
-The workflow in `.github/workflows/pages.yml` runs the tests and publishes the site after a push to `master`.
-Deployment is skipped while the repository is private. Once it is public:
+The workflow in `.github/workflows/pages.yml` runs the tests and publishes the site to
+<https://olekstomek.github.io/fly-swatting/> after a push to `master`. It can also be started by hand:
+**Actions → Tests and GitHub Pages → Run workflow**.
 
-1. **Settings → Pages → Build and deployment → Source: GitHub Actions**
-2. **Actions → Tests and GitHub Pages → Run workflow**
-
-The game will be at <https://olekstomek.github.io/fly-swatting/>.
+In a fork, first set **Settings → Pages → Build and deployment → Source** to **GitHub Actions**. Deployment is skipped
+while a repository is private.
 
 ## Licence
 
