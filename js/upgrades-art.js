@@ -1,4 +1,4 @@
-// Drawing of parcels, working upgrades and the queen's health bar.
+// Drawing of parcels, working upgrades and what belongs to the queen: hideouts, the shield and the health bar.
 const TAU = Math.PI * 2;
 const INK = '#1d1b1a';
 
@@ -129,6 +129,94 @@ export function drawBadges(c, active, full, w, top) {
     icon(c, type);
     c.restore();
   });
+}
+
+/** Outline of a shield about 2 high around the origin. */
+function shieldPath(c) {
+  c.beginPath();
+  c.moveTo(0, -1);
+  c.quadraticCurveTo(0.45, -0.72, 0.85, -0.74);
+  c.bezierCurveTo(0.9, 0.1, 0.6, 0.72, 0, 1.05);
+  c.bezierCurveTo(-0.6, 0.72, -0.9, 0.1, -0.85, -0.74);
+  c.quadraticCurveTo(-0.45, -0.72, 0, -1);
+  c.closePath();
+}
+
+/** A purple cloud with a dashed edge and a shield in the middle. */
+export function drawHideout(c, { x, y, r }, time, still) {
+  c.save();
+  c.translate(x, y);
+  const g = c.createRadialGradient(0, 0, r * 0.2, 0, 0, r);
+  g.addColorStop(0, 'rgba(92,34,120,0.3)');
+  g.addColorStop(1, 'rgba(92,34,120,0.68)');
+  c.fillStyle = g;
+  c.beginPath(); c.arc(0, 0, r, 0, TAU); c.fill();
+  c.save();
+  c.scale(r * 0.3, r * 0.3);
+  shieldPath(c);
+  c.fillStyle = 'rgba(240,205,255,0.5)';
+  c.fill();
+  c.restore();
+  c.lineWidth = r * 0.05;
+  c.strokeStyle = INK;
+  c.beginPath(); c.arc(0, 0, r, 0, TAU); c.stroke();
+  if (!still) c.rotate(time * 0.25);
+  c.strokeStyle = '#efc4ff';
+  c.setLineDash([(r * TAU) / 32, (r * TAU) / 32]);
+  c.beginPath(); c.arc(0, 0, r, 0, TAU); c.stroke();
+  c.restore();
+}
+
+/** A bubble around the queen while she is safe in a hideout. */
+export function drawSafeBubble(c, { x, y, r }) {
+  c.save();
+  c.translate(x, y);
+  const g = c.createRadialGradient(0, 0, r * 0.7, 0, 0, r * 1.7);
+  g.addColorStop(0, 'rgba(214,140,255,0.08)');
+  g.addColorStop(1, 'rgba(214,140,255,0.6)');
+  c.fillStyle = g;
+  c.strokeStyle = '#f6dcff';
+  c.lineWidth = r * 0.07;
+  c.beginPath(); c.arc(0, 0, r * 1.7, 0, TAU); c.fill(); c.stroke();
+  c.strokeStyle = 'rgba(255,255,255,0.85)';
+  c.lineWidth = r * 0.12;
+  c.lineCap = 'round';
+  c.beginPath(); c.arc(0, 0, r * 1.42, -2.6, -1.9); c.stroke();
+  c.restore();
+}
+
+/** The shield the queen has just raised; `left` runs from 1 to 0 and the shield fades at the end. */
+export function drawShield(c, { x, y, r }, left) {
+  c.save();
+  c.translate(x, y);
+  c.globalAlpha = Math.min(1, left * 5);
+  c.scale(r * 1.3, r * 1.3);
+  shieldPath(c);
+  const g = c.createLinearGradient(-0.8, -0.8, 0.8, 0.8);
+  g.addColorStop(0, '#f4f7fa');
+  g.addColorStop(0.5, '#a9b6c2');
+  g.addColorStop(1, '#6d7c8a');
+  c.fillStyle = g;
+  c.strokeStyle = INK;
+  c.lineWidth = 0.09;
+  c.lineJoin = 'round';
+  c.fill();
+  c.stroke();
+  c.save();
+  c.scale(0.8, 0.8);
+  shieldPath(c);
+  c.strokeStyle = '#b04a94';
+  c.stroke();
+  c.restore();
+  // a crown in the middle
+  c.fillStyle = '#ffd45c';
+  c.lineWidth = 0.06;
+  c.beginPath();
+  for (const [px, py] of [[-0.38, 0.22], [-0.46, -0.28], [-0.19, -0.04], [0, -0.4], [0.19, -0.04], [0.46, -0.28], [0.38, 0.22]]) c.lineTo(px, py);
+  c.closePath();
+  c.fill();
+  c.stroke();
+  c.restore();
 }
 
 export function drawHealth(c, name, share, w, y, font) {

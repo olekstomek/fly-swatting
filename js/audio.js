@@ -153,7 +153,12 @@ export class Sound {
     tunes[type].forEach((f, i) => this.tone(f, { at: i * 0.09, dur: 0.12, type: 'triangle', gain: 0.13 }));
   }
 
-  /** The horsefly took the first strike and is still alive. */
+  /** The queen is safe in her hideout. */
+  muffled() {
+    this.tone(150, { dur: 0.25, type: 'sine', gain: 0.3, to: 62 });
+  }
+
+  /** The horsefly took the first strike and is still alive, or the queen raised her shield. */
   clang() {
     for (const f of [620, 930, 1410]) this.tone(f, { dur: 0.28, type: 'triangle', gain: 0.12, to: f * 0.96 });
   }

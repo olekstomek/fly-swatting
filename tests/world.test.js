@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ROUNDS } from '../js/config.js';
+import { HIDEOUT, ROUNDS, SHIELD_SECONDS } from '../js/config.js';
 import { isProtected } from '../js/rules.js';
 import { World, isUnderSwatter } from '../js/world.js';
 
@@ -14,6 +14,8 @@ const bounds = { w: 1440, h: 810, top: 76 };
 const attractors = [{ x: 0.25, y: 0.6 }, { x: 0.72, y: 0.35 }, { x: 0.8, y: 0.8 }];
 const make = (i, seed = 1) => new World(ROUNDS[i], bounds, { attractors, rng: seeded(seed) });
 const head = (w, i) => ({ w: ROUNDS[i].swatter.w * w.u, h: ROUNDS[i].swatter.h * w.u, angle: -0.35 });
+/** The boss round with a queen that every strike hurts. */
+const OPEN_BOSS = { ...ROUNDS[5], hideouts: 0, shieldChance: 0 };
 const run = (w, seconds, dt = 1 / 60) => { for (let t = 0; t < seconds; t += dt) w.update(dt); };
 
 test('rounds 1 and 2 have flies only, protected bugs join from round 3', () => {
@@ -211,7 +213,7 @@ test('a strike that opens honey does not scare flies away from it', () => {
 test('flies called by the queen scatter in all directions and are not scared', () => {
   const headings = [];
   for (let seed = 1; seed <= 10; seed++) {
-    const w = new World({ ...ROUNDS[5], queenHits: 7 }, bounds, { attractors, rng: seeded(seed) });
+    const w = new World({ ...OPEN_BOSS, queenHits: 7 }, bounds, { attractors, rng: seeded(seed) });
     const queen = w.bugs.find((b) => b.type === 'queen');
     w.bugs = [queen];
     Object.assign(queen, { x: 700, y: 400, z: 0, state: 'idle', timer: 9 });
@@ -257,7 +259,7 @@ test('the spray slows bugs down, but not its own timer', () => {
 });
 
 test('the queen calls flies that do not come back, stays on screen and falls after enough strikes', () => {
-  const w = new World({ ...ROUNDS[5], queenHits: 6 }, bounds, { attractors, rng: seeded(4) });
+  const w = new World({ ...OPEN_BOSS, queenHits: 6 }, bounds, { attractors, rng: seeded(4) });
   const queen = w.bugs.find((b) => b.type === 'queen');
   let called = 0;
   for (let n = 1; n <= 6; n++) {
@@ -278,4 +280,109 @@ test('the queen calls flies that do not come back, stays on screen and falls aft
   Object.assign(fly, { x: 700, y: 400, z: 0, state: 'idle', timer: 9 });
   assert.ok(w.strike(700, 400, head(w, 5)).hits.includes(fly));
   assert.ok(!w.pending.length);
+});
+
+/** The queen alone, standing still in the given spot. */
+function court(round, seed = 1, at = { x: 700, y: 400 }) {
+  const w = new World({ ...ROUNDS[5], queenHits: 99, ...round }, bounds, { attractors, rng: seeded(seed) });
+  const queen = w.bugs.find((b) => b.type === 'queen');
+  w.bugs = [queen];
+  w.pending = [];
+  const pose = (to = at) => Object.assign(queen, { ...to, z: 0, state: 'idle', timer: 9, target: null, landing: null });
+  pose();
+  return { w, queen, pose, strike: () => w.strike(queen.x, queen.y, head(w, 5)) };
+}
+
+test('in a hideout strikes do not hurt the queen, but they do swat the flies around her', () => {
+  const { w, queen, pose, strike } = court({ shieldChance: 0 });
+  pose(w.hideouts[0]);
+  const fly = Object.assign(w.spawn('fly'), { x: queen.x + 5, y: queen.y, z: 0, state: 'idle', timer: 9 });
+  const s = strike();
+  assert.deepEqual([s.blocked, s.hurt, s.hits, queen.hitsLeft], ['hideout', [], [fly], 99]);
+  w.hideouts = [];
+  assert.deepEqual([strike().blocked, queen.hitsLeft], [null, 98]);
+});
+
+test('the shield stays up for a moment, and the next strike after it always hurts', () => {
+  const { w, queen, pose, strike } = court({ hideouts: 0, shieldChance: 1 });
+  for (let i = 1; i <= 5; i++) {
+    pose();
+    assert.equal(strike().blocked, 'shield');
+    pose();
+    assert.equal(strike().blocked, 'shield', 'it is still up');
+    run(w, SHIELD_SECONDS + 0.1);
+    pose();
+    const s = strike();
+    assert.deepEqual([s.blocked, s.hurt, queen.hitsLeft], [null, [queen], 99 - i]);
+    w.bugs = [queen];
+  }
+});
+
+test('the shield takes a random part of the strikes', () => {
+  const { w, queen, pose, strike } = court({ hideouts: 0, queenHits: 9999 });
+  let blocked = 0;
+  for (let i = 0; i < 1000; i++) {
+    pose();
+    w.bugs = [queen];
+    if (strike().blocked) blocked++;
+    queen.shield = 0;
+  }
+  // 35% of the strikes that may be blocked, and one that may not after each block: 0.35 / 1.35
+  assert.ok(blocked > 210 && blocked < 310, `${blocked}`);
+});
+
+test('the queen uses her hideouts, but never sits in one for long', () => {
+  let hidden = 0;
+  let total = 0;
+  for (let seed = 1; seed <= 10; seed++) {
+    const { w, queen } = court({}, seed);
+    let stay = 0;
+    for (let t = 0; t < 60; t += 1 / 60) {
+      w.update(1 / 60);
+      const safe = w.isHidden(queen);
+      stay = safe ? stay + 1 / 60 : 0;
+      total++;
+      if (safe) hidden++;
+      assert.ok(stay < HIDEOUT.stay + 2.5, `seed ${seed}: ${stay} s`);
+    }
+  }
+  assert.ok(hidden / total > 0.15 && hidden / total < 0.5, `${hidden / total}`);
+});
+
+test('the spray does not keep the queen in a hideout for longer', () => {
+  let long = 0;
+  let stays = 0;
+  for (let seed = 1; seed <= 40; seed++) {
+    const { w, queen } = court({ upgrades: [], specials: [] }, seed);
+    let stay = 0;
+    for (let t = 0; t < 60; t += 1 / 60) {
+      w.active.spray = 5;
+      w.update(1 / 60);
+      if (w.isHidden(queen)) { stay += 1 / 60; continue; }
+      if (stay) stays++;
+      if (stay > HIDEOUT.stay + 1.5) long++;
+      stay = 0;
+    }
+  }
+  assert.ok(stays > 80 && long / stays < 0.1, `${long} of ${stays}`);
+});
+
+test('hideouts fit on every screen without overlapping, only in the boss round, also after it was turned', () => {
+  const wide = { w: 915, h: 412, top: 76 };
+  const tall = { w: 412, h: 780, top: 76 };
+  ROUNDS.forEach((r, i) => assert.equal(make(i).hideouts.length, r.boss ? 2 : 0));
+  for (const [from, to] of [[wide, tall], [tall, wide], [bounds, bounds]]) {
+    for (let seed = 1; seed <= 20; seed++) {
+      const w = new World(ROUNDS[5], from, { attractors, rng: seeded(seed) });
+      const fit = () => {
+        const { w: right, h: bottom, top } = w.bounds;
+        const [a, b] = w.hideouts;
+        return Math.hypot(a.x - b.x, a.y - b.y) >= a.r + b.r
+          && w.hideouts.every(({ x, y, r }) => x >= r && x <= right - r && y >= top + r && y <= bottom - r);
+      };
+      assert.ok(fit(), `seed ${seed}`);
+      w.setBounds(to);
+      assert.ok(fit(), `seed ${seed}, turned`);
+    }
+  }
 });

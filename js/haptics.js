@@ -4,6 +4,7 @@ export const PATTERNS = {
   single: 20,
   multi: 45,
   hurt: [15, 35, 15],
+  blocked: [10, 25, 10],
   parcel: [20, 30, 45],
   penalty: [70, 50, 70],
   combo: [30, 40, 30, 40, 90],

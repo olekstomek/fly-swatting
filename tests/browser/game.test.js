@@ -364,7 +364,8 @@ describe('the game in Chrome', { concurrency: 4 }, () => {
   /** Keeps the scene empty apart from one bug that stands still in the given spot. */
   const only = (page, type, size, x, y) => page.evaluate((b) => {
     const { world } = window.klap;
-    world.round = { ...world.round, startle: 0, nerves: 0 };
+    world.round = { ...world.round, startle: 0, nerves: 0, shieldChance: 0 };
+    world.hideouts = [];
     world.pending = [];
     world.specialIn = 99;
     world.bugs = [];
@@ -543,6 +544,61 @@ describe('the game in Chrome', { concurrency: 4 }, () => {
     ]);
     await page.waitForSelector('#final[open]');
     assert.match(await page.textContent('#finalRounds'), /The queendefeated/);
+  });
+
+  test('the shield of the queen changes neither the misses nor the accuracy, a strike at her hideout is a miss', async (t) => {
+    const page = await open(t);
+    await page.check('[name=mode][value=quick]', { force: true });
+    await page.selectOption('#quickRound', 'dump');
+    await start(page);
+    const strikeQueen = async (change) => {
+      await only(page, 'queen', 'XL', 600, 400);
+      await page.evaluate(change);
+      await canStrike(page);
+      await page.mouse.click(600, 400);
+      return page.evaluate(() => {
+        const { game, world, fx } = window.klap;
+        const { hits, strikes } = game.stats;
+        return { misses: game.misses, hits, strikes, left: world.bugs[0].hitsLeft, words: fx.texts.map((w) => w.text) };
+      });
+    };
+    const onShield = await strikeQueen(() => { window.klap.world.round.shieldChance = 1; window.klap.game.misses = 1; });
+    assert.deepEqual([onShield.misses, onShield.hits, onShield.strikes, onShield.left], [1, 0, 0, 12]);
+    assert.ok(onShield.words.some((w) => ['BLOCKED!', 'SHIELD!'].includes(w)), onShield.words.join());
+    const hidden = await strikeQueen(() => { window.klap.world.hideouts = [{ x: 600, y: 400, r: 120 }]; });
+    assert.deepEqual([hidden.misses, hidden.hits, hidden.strikes, hidden.left], [2, 0, 1, 12]);
+    assert.ok(hidden.words.some((w) => ['SAFE HERE!', 'HIDDEN!'].includes(w)), hidden.words.join());
+    await strikeQueen(() => { window.klap.world.hideouts = [{ x: 600, y: 400, r: 120 }]; });
+    await page.evaluate(() => { window.klap.game.time = 0.01; });
+    await page.waitForSelector('#final[open]');
+    const summary = await page.textContent('#finalRounds');
+    assert.match(summary, /Strikes on her shield1Strikes at her hideout2/);
+    const { scrollHeight, clientHeight } = await page.evaluate(() => {
+      const { scrollHeight, clientHeight } = document.querySelector('#final');
+      return { scrollHeight, clientHeight };
+    });
+    assert.ok(scrollHeight <= clientHeight, `the buttons need scrolling: ${scrollHeight} > ${clientHeight}`);
+  });
+
+  test('the words for the shield and for a parcel under the same strike do not overlap', async (t) => {
+    const page = await open(t);
+    await page.check('[name=mode][value=quick]', { force: true });
+    await page.selectOption('#quickRound', 'dump');
+    await start(page);
+    await only(page, 'queen', 'XL', 600, 400);
+    await page.evaluate(() => {
+      window.klap.world.round.shieldChance = 1;
+      window.klap.world.parcel = { type: 'electric', x: 600, y: 400, r: 30, left: 5 };
+    });
+    await page.mouse.click(600, 400);
+    const { words, stats, u } = await page.evaluate(() => {
+      const { fx, game, view } = window.klap;
+      return { words: fx.texts.map(({ text, y, size }) => ({ text, y, size })), stats: game.stats, u: view.u };
+    });
+    const shield = words.find((w) => ['BLOCKED!', 'SHIELD!'].includes(w.text));
+    const parcel = words.find((w) => w.text === 'POWER!');
+    assert.ok(parcel.y - shield.y > ((parcel.size + shield.size) / 2) * u, JSON.stringify(words));
+    assert.deepEqual([stats.strikes, stats.hits, stats.shield], [1, 1, 1]); // the parcel makes it a hit
   });
 
   test('a wasp under the last strike costs its own points, not those for the queen', async (t) => {

@@ -1,15 +1,17 @@
 import { SWATTERS, addProgress, doneIn, roundProgress, strikeProgress } from './achievements.js';
 import { $, el, fmt, haptics, roundText, settings, signed, sound, store, t, touchScreen } from './app.js';
 import {
-  COMBO_TEMPO, COUNTDOWN_STEP, ELECTRIC_SCALE, MENU_ROUND, QUEEN_TIME_POINTS, STRIKE_COOLDOWN, UPGRADES,
+  COMBO_TEMPO, COUNTDOWN_STEP, ELECTRIC_SCALE, MENU_ROUND, QUEEN_TIME_POINTS, SHIELD_SECONDS, STRIKE_COOLDOWN, UPGRADES,
 } from './config.js';
 import { drawCast } from './label-art.js';
 import { drawMenuArt, initMenu, refreshMenu, renderMode, setMuted, swapSide } from './menu.js';
 import { planGame } from './modes.js';
-import { accuracy, advanceCombo, advanceIdle, advanceMisses, comboBonus, isProtected, scoreStrike, worthSaving } from './rules.js';
+import { accuracy, advanceCombo, advanceIdle, advanceMisses, comboBonus, isNeutral, isProtected, scoreStrike, worthSaving } from './rules.js';
 import { World, unitFor } from './world.js';
 import { drawBug, drawBugShadow, drawEyeGlint } from './bugs-art.js';
-import { drawBadges, drawHealth, drawHoney, drawMist, drawParcel, drawSparks } from './upgrades-art.js';
+import {
+  drawBadges, drawHealth, drawHideout, drawHoney, drawMist, drawParcel, drawSafeBubble, drawShield, drawSparks,
+} from './upgrades-art.js';
 import { Swatter } from './swatter.js';
 import { Effects } from './fx.js';
 import { SCENES, drawDarkness, drawGlass } from './scenes.js';
@@ -115,7 +117,7 @@ function prepareRound() {
   game.misses = 0;
   game.idle = 0;
   game.unlockedBefore = game.unlocked.length;
-  game.stats = { points: 0, strikes: 0, hits: 0, flies: 0, best: 0, combos: 0, timePenalties: 0, penalties: 0, specials: 0 };
+  game.stats = { points: 0, strikes: 0, hits: 0, flies: 0, best: 0, combos: 0, timePenalties: 0, penalties: 0, specials: 0, shield: 0, hideout: 0 };
   refreshHud(true);
   $('introNo').textContent = game.rounds.length > 1 ? round.id : '';
   $('introTitle').textContent = playedName();
@@ -251,7 +253,11 @@ function roundStats() {
     [m.statCombos, s.combos],
     [m.statSpecials, s.specials],
     [m.statLost, s.timePenalties],
-    ...(round.boss ? [[m.statQueen, s.queen ? m.queenDown : m.queenLeft(queenOf(world.bugs).hitsLeft)]] : []),
+    ...(round.boss ? [
+      [m.statQueen, s.queen ? m.queenDown : m.queenLeft(queenOf(world.bugs).hitsLeft)],
+      [m.statShield, s.shield],
+      [m.statHideout, s.hideout],
+    ] : []),
     ...(Object.keys(round.count).length > 1 ? [[m.statProtected, s.penalties]] : []),
   ];
 }
@@ -378,15 +384,16 @@ function strike() {
   const inside = settings.side === 'inside';
   const cfg = currentSwatter();
   const electric = Boolean(world.active.electric);
-  const { hits, hurt, opened, startled } = world.strike(x, y, Swatter.head(cfg, u, settings.side));
-  const res = scoreStrike(hits, hurt.length, Boolean(opened));
+  const { hits, hurt, opened, startled, blocked } = world.strike(x, y, Swatter.head(cfg, u, settings.side));
+  const res = scoreStrike(hits, hurt.length, Boolean(opened), blocked === 'shield');
   const combo = advanceCombo(game.streak, res.kind, game.stats.combos);
-  const missed = res.kind === 'parcel' ? { misses: game.misses, penaltySeconds: 0 } : advanceMisses(game.misses, res.flies + hurt.length);
+  const missed = isNeutral(res.kind) ? { misses: game.misses, penaltySeconds: 0 } : advanceMisses(game.misses, res.flies + hurt.length);
   const s = game.stats;
   const m = t();
 
-  s.strikes++;
+  if (res.kind !== 'blocked') s.strikes++; // a strike on the shield alone says nothing about the player's aim
   if (res.flies || hurt.length || opened) s.hits++;
+  if (blocked) s[blocked]++; // strikes that the queen took on her shield or in a hideout
   s.flies += res.flies;
   s.best = Math.max(s.best, res.flies);
   s.penalties += res.guarded;
@@ -408,7 +415,16 @@ function strike() {
   for (const b of hurt) fx.burst(b.x, b.y, u, ['#fff3d6', '#ffd45c', '#ffffff'], 16);
 
   const top = y - cfg.h * u * 0.62;
-  if (res.kind === 'miss') {
+  if (blocked) {
+    // Said higher up when the strike also did something else, which has its own word: a big one for a parcel.
+    const alone = res.kind === 'blocked' || res.kind === 'miss';
+    fx.word(pick(m.words[blocked]), x, top - (opened ? 115 : alone ? 0 : 60) * u, { size: 46, color: blocked === 'shield' ? '#cfe3f2' : '#efc4ff' });
+    if (blocked === 'shield') {
+      sound.clang();
+      fx.burst(x, y, u, ['#ffffff', '#cfe3f2', '#ffd45c'], 20);
+    } else sound.muffled();
+  }
+  if (res.kind === 'miss' && !blocked) {
     sound.whoosh();
     fx.word(pick(m.words.miss), x, top, { size: 26, color: '#fff3d6', life: 0.5 });
   } else if (res.kind === 'penalty') {
@@ -558,6 +574,7 @@ function render() {
   const drawShadows = () => { for (const b of world.bugs) drawBugShadow(ctx, b, u); };
   if (inside) drawShadows(); // they fall on the scene, far behind the marks on the glass
   fx.drawBelow(ctx);
+  for (const hideout of world.hideouts) drawHideout(ctx, hideout, sceneTime, fx.reduced);
   if (world.honey) drawHoney(ctx, world.honey, world.active.honey ?? 0);
 
   if (!inside) drawShadows();
@@ -565,6 +582,9 @@ function render() {
   const flying = world.bugs.filter((b) => b.z >= 0.4);
   const walking = world.bugs.filter((b) => b.z < 0.4);
   for (const b of inside ? [...flying, ...walking] : [...walking, ...flying]) drawBug(ctx, b);
+  const boss = round.boss && queenOf(world.bugs);
+  if (boss && world.isHidden(boss)) drawSafeBubble(ctx, boss);
+  if (boss?.shield > 0) drawShield(ctx, boss, boss.shield / SHIELD_SECONDS);
 
   if (inside) drawGlass(ctx, w, h);
   fx.drawAbove(ctx, u);
@@ -579,8 +599,7 @@ function render() {
   }
   if (world.parcel) drawParcel(ctx, world.parcel, sceneTime, fx.reduced); // above the darkness, so it can be found at night
   drawBadges(ctx, world.active, UPGRADES, w, HUD_HEIGHT);
-  const queen = active && round.boss && queenOf(world.bugs);
-  if (queen) drawHealth(ctx, t().queen, queen.hitsLeft / queen.full, w, HUD_HEIGHT + (w > 620 ? 24 : 78), FONT);
+  if (active && boss) drawHealth(ctx, t().queen, boss.hitsLeft / boss.full, w, HUD_HEIGHT + (w > 620 ? 24 : 78), FONT);
   fx.drawTexts(ctx, u, w, HUD_HEIGHT);
 }
 

@@ -34,7 +34,7 @@ export class Effects {
 
   impact(x, y, u, kind) {
     this.rings.push({ x, y, t: 0, r: (kind === 'miss' ? 90 : 140) * u, soft: kind === 'miss' });
-    if (!this.reduced && kind !== 'miss') this.shake = kind === 'single' || kind === 'hurt' ? 0.45 : 1;
+    if (!this.reduced && kind !== 'miss') this.shake = ['single', 'hurt', 'blocked'].includes(kind) ? 0.45 : 1;
   }
 
   burst(x, y, u, colors, n, power = 1) {
