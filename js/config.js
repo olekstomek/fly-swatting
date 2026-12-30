@@ -38,6 +38,9 @@ export const SPRAY_TEMPO = 0.45; // how fast bugs move in the mist
 // The boss round. The queen needs more strikes in longer rounds.
 export const queenHits = (seconds) => Math.max(6, Math.round(seconds / 5));
 export const QUEEN_CALLS = { every: 2, flies: 3, limit: 20 }; // every second hit she calls flies, up to this many on screen
+// Safe places of the queen: size, how keenly she heads for one, seconds before she has to leave it and before she may return.
+export const HIDEOUT = { r: 130, pull: 0.5, stay: 3, rest: 4 };
+export const SHIELD_SECONDS = 1.2; // how long the shield stays up after it took a strike
 export const QUEEN_TIME_POINTS = 10; // for every second left after she falls
 
 export const MAX_MULTIPLIER = 5;
@@ -63,6 +66,8 @@ export const COUNTDOWN_STEP = 0.4; // seconds per number in the 3, 2, 1 before a
 // introduces: that new kind; its rule is shown before the round, unless a daily challenge keeps the bug away
 // Daily challenges may also set flySize, specialEvery and tempo (see modes.js).
 // upgrades: what parcels may bring in the round
+// hideouts: places on screen where strikes do not hurt the queen
+// shieldChance: how often she takes a strike on her shield; the first strike after that always gets through
 // idleLimit: seconds without a strike before the time penalty. In simulated rounds the longest wait for two flies
 // under one swatter was 3.4 s in the first round and 1.5 s in the others, so no limit here forces a bad strike.
 // It is looser in the first round and in the dark.
@@ -123,7 +128,7 @@ export const ROUNDS = [
     id: 6,
     scene: 'dump',
     color: '#8a2f5c',
-    boss: true,
+    boss: true, hideouts: 2, shieldChance: 0.35,
     cast: ['queen'],
     count: { queen: 1, fly: 8, wasp: 2, ladybug: 1 }, specials: ['clock'],
     upgrades: ['honey', 'electric', 'spray'],

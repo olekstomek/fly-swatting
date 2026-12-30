@@ -38,7 +38,7 @@ round), the daily challenge one for every day.
 | 3 | Meadow | wasps, bees and ladybugs join in (negative points) |
 | 4 | Server room | faster flies that flee a hovering swatter; the horsefly |
 | 5 | Night | darkness, only the area around the swatter is lit |
-| 6 | The queen | the boss: she takes many strikes and calls flies to help her |
+| 6 | The queen | the boss: she takes many strikes, calls flies to help her, hides and raises a shield |
 
 - Each round lasts 30 to 120 s, set by the player in 15 s steps (60 s by default).
 - A fly is worth 10, 20 or 30 points depending on its size.
@@ -53,6 +53,11 @@ round), the daily challenge one for every day.
   - spray (7 s): bugs move at less than half their speed.
 - The queen needs one strike for every 5 s of the round length, so 12 in a 60 s round. Every second strike she calls three
   flies. Her fall gives 500 points, whatever else is under the swatter, and 10 more for every second left. It ends the round.
+- The screen of the last round has two purple hideouts, placed at random. Strikes do not hurt the queen there. She likes to
+  go to one, but has to leave it after 3 s and does not return on purpose for 4 s. Striking only her in a hideout is a miss.
+- Outside the hideouts, a strike has a 35% chance to land on the queen's shield, which then stays up for 1.2 s. After that
+  the next strike that reaches her outside a hideout always hurts. A strike on the shield is neither a hit nor a miss:
+  it leaves both streaks as they were and does not lower the accuracy.
 - Several flies in one strike: the sum times the number of flies, up to ×5.
 - Hitting a protected bug: penalty only, flies from the same strike do not count. The score can go below zero.
 - Three strikes in a row with at least two flies each make a combo: bugs in that round speed up by 12% and you get extra time.
@@ -90,7 +95,7 @@ players can report problems. Both work for everybody only once the repository is
 - `js/audio.js`: sound synthesis
 - `js/achievements.js`: achievements and the swatters they unlock (no DOM)
 - `js/haptics.js`: vibration patterns
-- `js/upgrades-art.js`: parcels, upgrades and the queen's health bar
+- `js/upgrades-art.js`: parcels, upgrades, and the queen's hideouts, shield and health bar
 - `js/touch.js`: double tap for the night round
 - `js/store.js`: ranking, achievements and unfinished games in `localStorage` (key `klap.v2`; `klap.v1` holds scores from
   before the combo bonus started to shrink)

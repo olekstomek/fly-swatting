@@ -1,8 +1,8 @@
 // Bug simulation: walking, flying, landing, startling and hits.
 // It never touches the DOM, so it runs in Node too (tests/world.test.js).
 import {
-  HITS_NEEDED, HONEY, PARCEL_EVERY, PARCEL_STAY, POINTS, QUEEN_CALLS, SIZES, SPECIAL_EVERY, SPRAY_TEMPO, STAY, UPGRADES,
-  queenHits,
+  HIDEOUT, HITS_NEEDED, HONEY, PARCEL_EVERY, PARCEL_STAY, POINTS, QUEEN_CALLS, SHIELD_SECONDS, SIZES, SPECIAL_EVERY, SPRAY_TEMPO, STAY,
+  UPGRADES, queenHits,
 } from './config.js';
 import { isProtected } from './rules.js';
 
@@ -37,10 +37,12 @@ export class World {
     this.parcelIn = this.range(...PARCEL_EVERY);
     this.active = {}; // working upgrades and the seconds they have left
     this.honey = null; // { x, y, r }
+    this.hideouts = []; // { x, y, r }, where the queen is safe
     this.nextId = 1;
     this.hoverTime = 0;
     this.tempo = round.tempo ?? 1;
     this.setBounds(bounds, attractors);
+    for (let i = 0; i < (round.hideouts ?? 0); i++) this.addHideout();
     for (const [type, n] of Object.entries(round.count)) {
       for (let i = 0; i < n; i++) this.spawn(type, true);
     }
@@ -66,13 +68,27 @@ export class World {
       b.target = null;
       b.landing = null;
     }
-    for (const thing of [this.parcel, this.honey]) {
+    for (const thing of [this.parcel, this.honey, ...this.hideouts]) {
       if (!thing) continue;
       thing.x *= bounds.w / old.w;
       thing.y *= bounds.h / old.h;
       thing.r *= this.u / unitFor(old.w, old.h);
     }
   }
+
+  /** Puts a hideout below the health bar and away from the others, if there is room. */
+  addHideout() {
+    const { w, h, top } = this.bounds;
+    const r = HIDEOUT.r * this.u;
+    let spot;
+    for (let i = 0; i < 30; i++) {
+      spot = { x: this.range(r, w - r), y: this.range(top + 110 + r, h - r), r };
+      if (this.hideouts.every((o) => Math.hypot(o.x - spot.x, o.y - spot.y) > r * 2.5)) break;
+    }
+    this.hideouts.push(spot);
+  }
+
+  isHidden({ x, y }) { return this.hideouts.some((o) => Math.hypot(o.x - x, o.y - y) < o.r); }
 
   range(a, b) { return a + (b - a) * this.rng(); }
   pick(list) { return list[Math.floor(this.rng() * list.length)]; }
@@ -98,6 +114,7 @@ export class World {
       speed: 0, z: 0, phase: this.range(0, 10), wing: this.range(0, 10),
       state: 'walk', timer: this.range(0.5, 4), target: null, panic: false,
       hitsLeft: type === 'queen' ? this.round.queenHits ?? queenHits(60) : HITS_NEEDED[type] ?? 1, stuck: false, called: false,
+      shield: 0, shieldSpent: false, hiddenFor: 0, hideIn: 0, // the queen only, see blockOf() and updateHiding()
       stay: STAY[type] ?? Infinity,
       variant: this.rng(), x: 0, y: 0,
     };
@@ -123,8 +140,21 @@ export class World {
     return absent.length ? this.spawn(this.pick(absent)) : null;
   }
 
-  /** Where a bug feels like going next. Flies are drawn to food and to each other. */
+  /** Where a bug feels like going next. Flies are drawn to food and to each other, the queen to her hideouts. */
   pickTarget(bug) {
+    if (bug.type !== 'queen' || !this.hideouts.length) return this.pickSpot(bug);
+    if (bug.hideIn <= 0 && this.rng() < HIDEOUT.pull) {
+      const { x, y, r } = this.pick(this.hideouts);
+      const ang = this.range(0, TAU);
+      const d = r * 0.5 * this.rng();
+      return { x: x + Math.cos(ang) * d, y: y + Math.sin(ang) * d };
+    }
+    let spot = this.pickSpot(bug);
+    for (let i = 0; i < 10 && this.isHidden(spot); i++) spot = this.pickSpot(bug);
+    return spot;
+  }
+
+  pickSpot(bug) {
     const { w, h, top } = this.bounds;
     const m = bug.r * 2;
     const roll = this.rng();
@@ -175,18 +205,36 @@ export class World {
     return count;
   }
 
+  /** What saves the queen from this strike: 'hideout', 'shield' or nothing. After a shield the next strike gets through. */
+  blockOf(queen) {
+    if (this.isHidden(queen)) return 'hideout';
+    if (queen.shield > 0) return 'shield';
+    const { shieldChance = 0 } = this.round;
+    if (!queen.shieldSpent && shieldChance && this.rng() < shieldChance) {
+      queen.shield = SHIELD_SECONDS;
+      queen.shieldSpent = true;
+      return 'shield';
+    }
+    queen.shieldSpent = false;
+    return null;
+  }
+
   /**
    * A strike: removes the swatted bugs (`hits`) from the world. Bugs that need another strike stay in it (`hurt`),
    * but it knocks them off the ground. Also returns the number of startled flies, the type of the upgrade
-   * when the strike opened a parcel, and the flies called by the queen.
+   * when the strike opened a parcel, the flies called by the queen, and what saved her if she was under the swatter
+   * but came to no harm (`blocked`).
    */
   strike(x, y, head) {
     const core = this.active.electric ? 1 : FLYING_CORE;
     const under = this.bugs.filter((b) => isUnderSwatter(b, x, y, head, core));
+    const target = under.find((b) => b.type === 'queen');
+    const blocked = target ? this.blockOf(target) : null;
+    if (blocked) under.splice(under.indexOf(target), 1);
     for (const b of under) b.hitsLeft--;
     const hits = under.filter((b) => b.hitsLeft <= 0);
     const hurt = under.filter((b) => b.hitsLeft > 0);
-    for (const b of hurt) {
+    for (const b of blocked === 'shield' ? [...hurt, target] : hurt) {
       b.stuck = false;
       this.takeOff(b, this.range(0.7, 1.4), b.type !== 'queen'); // the queen does not leave the screen
       b.speed = this.round.air * this.u;
@@ -209,7 +257,7 @@ export class World {
       this.use(opened, this.parcel);
       this.parcel = null;
     }
-    return { hits, hurt, opened, called, startled };
+    return { hits, hurt, opened, called, startled, blocked };
   }
 
   callFlies(queen) {
@@ -269,6 +317,7 @@ export class World {
     this.updateNerves(dt, pointer);
     const pace = this.active.spray ? dt * SPRAY_TEMPO : dt; // for bugs only, the timers above keep real time
     for (const b of this.bugs) {
+      if (b.type === 'queen') this.updateHiding(b, dt);
       if ((b.stay -= dt) <= 0) this.leave(b, pace);
       else if (b.state === 'air') this.updateAir(b, pace);
       else this.updateGround(b, pace);
@@ -276,6 +325,17 @@ export class World {
     this.bugs = this.bugs.filter((b) => !b.gone);
     this.separate(dt);
     return arrived;
+  }
+
+  /** The queen cannot sit in a hideout for long, and once out she stays out for a while. */
+  updateHiding(queen, dt) {
+    queen.shield = Math.max(0, queen.shield - dt);
+    queen.hideIn = Math.max(0, queen.hideIn - dt);
+    queen.hiddenFor = this.isHidden(queen) ? queen.hiddenFor + dt : 0;
+    if (queen.hiddenFor < HIDEOUT.stay) return;
+    queen.hiddenFor = 0;
+    queen.hideIn = HIDEOUT.rest;
+    this.takeOff(queen, this.range(...MOVES.queen.airTime));
   }
 
   /** A special bug whose time is up flies straight off the nearest side and does not come back. */

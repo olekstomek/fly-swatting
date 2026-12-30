@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { IDLE_WARNING, ROUNDS } from '../js/config.js';
-import { advanceCombo, advanceIdle, advanceMisses, scoreStrike, worthSaving } from '../js/rules.js';
+import { advanceCombo, advanceIdle, advanceMisses, isNeutral, scoreStrike, worthSaving } from '../js/rules.js';
 
 const bug = (type, size) => ({ type, size });
 
@@ -117,4 +117,13 @@ test('opening a parcel is not a miss and keeps the streak, but does not add to i
   assert.deepEqual(advanceCombo(2, r.kind, 0), { streak: 2, bonusSeconds: 0 });
   assert.equal(scoreStrike([bug('fly', 'S')], 0, true).kind, 'single');
   assert.equal(scoreStrike([bug('bee', 'S')], 0, true).kind, 'penalty');
+});
+
+test('a strike on the shield of the queen is neither a hit nor a miss', () => {
+  const r = scoreStrike([], 0, false, true);
+  assert.deepEqual([r.kind, r.points, isNeutral(r.kind)], ['blocked', 0, true]);
+  assert.deepEqual(advanceCombo(2, r.kind, 0), { streak: 2, bonusSeconds: 0 });
+  assert.equal(scoreStrike([bug('fly', 'S')], 0, false, true).kind, 'single');
+  assert.equal(scoreStrike([bug('wasp', 'S')], 0, false, true).kind, 'penalty');
+  assert.equal(isNeutral('miss'), false);
 });

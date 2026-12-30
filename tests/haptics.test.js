@@ -16,7 +16,7 @@ test('a strike vibrates, a miss does not', () => {
 });
 
 test('every kind of strike but a miss has its own pattern', () => {
-  for (const kind of ['single', 'multi', 'hurt', 'penalty', 'parcel']) assert.ok(PATTERNS[kind], kind);
+  for (const kind of ['single', 'multi', 'hurt', 'penalty', 'parcel', 'blocked']) assert.ok(PATTERNS[kind], kind);
 });
 
 test('nothing vibrates when it is turned off', () => {

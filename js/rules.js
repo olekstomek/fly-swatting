@@ -13,9 +13,10 @@ export const isProtected = (type) => PROTECTED.has(type);
  * She still counts as a fly for the multiplier of the others.
  * `hurt` is the number of bugs that were hit but survived. They bring no points yet, but they count as flies
  * for the multiplier and the streaks. A strike that only opened a parcel (`opened`) is not a miss.
+ * Neither is one that the queen took on her shield (`shielded`): the player could not see that coming.
  * In the result `flies` is the number of bugs that were swatted, `points` is the total and `queen` is her share of it.
  */
-export function scoreStrike(hits, hurt = 0, opened = false) {
+export function scoreStrike(hits, hurt = 0, opened = false, shielded = false) {
   const flies = hits.filter((b) => !isProtected(b.type));
   const guarded = hits.filter((b) => isProtected(b.type));
   const sum = (list) => list.reduce((acc, b) => acc + POINTS[b.type][b.size], 0);
@@ -28,7 +29,7 @@ export function scoreStrike(hits, hurt = 0, opened = false) {
   }
   const caught = flies.length + hurt;
   if (caught === 0) {
-    return { kind: opened ? 'parcel' : 'miss', points: 0, queen: 0, multiplier: 1, flies: 0, guarded: 0, bonusSeconds: 0 };
+    return { kind: opened ? 'parcel' : shielded ? 'blocked' : 'miss', points: 0, queen: 0, multiplier: 1, flies: 0, guarded: 0, bonusSeconds: 0 };
   }
   const multiplier = Math.min(caught, MAX_MULTIPLIER);
   return {
@@ -45,13 +46,16 @@ export function scoreStrike(hits, hurt = 0, opened = false) {
 /** Seconds for the next combo in a round that already had this many. */
 export const comboBonus = (combos) => COMBO_BONUS_SECONDS[Math.min(combos, COMBO_BONUS_SECONDS.length - 1)];
 
+/** A strike that leaves both streaks, the multi-hits and the misses, as they were. */
+export const isNeutral = (strikeKind) => strikeKind === 'parcel' || strikeKind === 'blocked';
+
 /**
  * Streak of multi-hits. Any other strike (miss, a single bug, penalty) resets it,
- * except for one that only opened a parcel.
+ * except for a neutral one.
  * `combos` is the number of combos already made in this round.
  */
 export function advanceCombo(streak, strikeKind, combos) {
-  if (strikeKind === 'parcel') return { streak, bonusSeconds: 0 };
+  if (isNeutral(strikeKind)) return { streak, bonusSeconds: 0 };
   if (strikeKind !== 'multi') return { streak: 0, bonusSeconds: 0 };
   const next = streak + 1;
   return next >= COMBO_LENGTH
