@@ -349,18 +349,40 @@ test('the queen uses her hideouts, but never sits in one for long', () => {
   assert.ok(hidden / total > 0.15 && hidden / total < 0.5, `${hidden / total}`);
 });
 
-test('hideouts fit on every screen, only in the boss round, also after it was turned', () => {
+test('the spray does not keep the queen in a hideout for longer', () => {
+  let long = 0;
+  let stays = 0;
+  for (let seed = 1; seed <= 40; seed++) {
+    const { w, queen } = court({ upgrades: [], specials: [] }, seed);
+    let stay = 0;
+    for (let t = 0; t < 60; t += 1 / 60) {
+      w.active.spray = 5;
+      w.update(1 / 60);
+      if (w.isHidden(queen)) { stay += 1 / 60; continue; }
+      if (stay) stays++;
+      if (stay > HIDEOUT.stay + 1.5) long++;
+      stay = 0;
+    }
+  }
+  assert.ok(stays > 80 && long / stays < 0.1, `${long} of ${stays}`);
+});
+
+test('hideouts fit on every screen without overlapping, only in the boss round, also after it was turned', () => {
   const wide = { w: 915, h: 412, top: 76 };
   const tall = { w: 412, h: 780, top: 76 };
   ROUNDS.forEach((r, i) => assert.equal(make(i).hideouts.length, r.boss ? 2 : 0));
   for (const [from, to] of [[wide, tall], [tall, wide], [bounds, bounds]]) {
     for (let seed = 1; seed <= 20; seed++) {
       const w = new World(ROUNDS[5], from, { attractors, rng: seeded(seed) });
-      const inside = () => w.hideouts.every((o) => o.x > 0 && o.x < w.bounds.w && o.y > w.bounds.top && o.y < w.bounds.h);
-      const [a, b] = w.hideouts;
-      assert.ok(inside() && Math.hypot(a.x - b.x, a.y - b.y) > a.r * 2, `seed ${seed}`);
+      const fit = () => {
+        const { w: right, h: bottom, top } = w.bounds;
+        const [a, b] = w.hideouts;
+        return Math.hypot(a.x - b.x, a.y - b.y) >= a.r + b.r
+          && w.hideouts.every(({ x, y, r }) => x >= r && x <= right - r && y >= top + r && y <= bottom - r);
+      };
+      assert.ok(fit(), `seed ${seed}`);
       w.setBounds(to);
-      assert.ok(inside(), `seed ${seed}, turned`);
+      assert.ok(fit(), `seed ${seed}, turned`);
     }
   }
 });

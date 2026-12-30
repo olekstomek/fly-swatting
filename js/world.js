@@ -74,18 +74,40 @@ export class World {
       thing.y *= bounds.h / old.h;
       thing.r *= this.u / unitFor(old.w, old.h);
     }
+    this.fitHideouts();
   }
 
-  /** Puts a hideout below the health bar and away from the others, if there is room. */
-  addHideout() {
+  /** Where the middle of a hideout may be: all of it on screen and, if there is room, below the health bar. */
+  hideoutArea() {
     const { w, h, top } = this.bounds;
     const r = HIDEOUT.r * this.u;
-    let spot;
-    for (let i = 0; i < 30; i++) {
-      spot = { x: this.range(r, w - r), y: this.range(top + 110 + r, h - r), r };
-      if (this.hideouts.every((o) => Math.hypot(o.x - spot.x, o.y - spot.y) > r * 2.5)) break;
+    return { r, left: r, right: w - r, top: Math.min(top + 110 + r, h - r), bottom: h - r };
+  }
+
+  /** Puts a hideout away from the others, or as far from them as it can be found when there is little room. */
+  addHideout() {
+    const { r, left, right, top, bottom } = this.hideoutArea();
+    let best = null;
+    let room = -1;
+    for (let i = 0; i < 30 && room <= r * 2.5; i++) {
+      const spot = { x: this.range(left, right), y: this.range(top, bottom), r };
+      const gap = Math.min(...this.hideouts.map((o) => Math.hypot(o.x - spot.x, o.y - spot.y)));
+      if (gap > room) { best = spot; room = gap; }
     }
-    this.hideouts.push(spot);
+    this.hideouts.push(best);
+  }
+
+  /** After a change of the screen size: moves hideouts back on screen, and one that now overlaps another elsewhere. */
+  fitHideouts() {
+    const { left, right, top, bottom } = this.hideoutArea();
+    const all = this.hideouts;
+    this.hideouts = [];
+    for (const o of all) {
+      o.x = clamp(o.x, left, right);
+      o.y = clamp(o.y, top, bottom);
+      if (this.hideouts.some((p) => Math.hypot(p.x - o.x, p.y - o.y) < p.r + o.r)) this.addHideout();
+      else this.hideouts.push(o);
+    }
   }
 
   isHidden({ x, y }) { return this.hideouts.some((o) => Math.hypot(o.x - x, o.y - y) < o.r); }
@@ -315,9 +337,11 @@ export class World {
 
     this.updateUpgrades(dt);
     this.updateNerves(dt, pointer);
-    const pace = this.active.spray ? dt * SPRAY_TEMPO : dt; // for bugs only, the timers above keep real time
+    const slow = this.active.spray ? dt * SPRAY_TEMPO : dt; // for bugs only, the timers above keep real time
     for (const b of this.bugs) {
       if (b.type === 'queen') this.updateHiding(b, dt);
+      // The mist does not slow the queen on her way out of a hideout, or it would keep her safe for longer.
+      const pace = b.hideIn > 0 && this.isHidden(b) ? dt : slow;
       if ((b.stay -= dt) <= 0) this.leave(b, pace);
       else if (b.state === 'air') this.updateAir(b, pace);
       else this.updateGround(b, pace);

@@ -391,8 +391,8 @@ function strike() {
   const s = game.stats;
   const m = t();
 
-  s.strikes++;
-  if (res.flies || hurt.length || opened || blocked === 'shield') s.hits++;
+  if (res.kind !== 'blocked') s.strikes++; // a strike on the shield alone says nothing about the player's aim
+  if (res.flies || hurt.length || opened) s.hits++;
   if (blocked) s[blocked]++; // strikes that the queen took on her shield or in a hideout
   s.flies += res.flies;
   s.best = Math.max(s.best, res.flies);
@@ -416,9 +416,9 @@ function strike() {
 
   const top = y - cfg.h * u * 0.62;
   if (blocked) {
-    // Said higher up when the strike also hit something else, which has its own word.
-    const alone = isNeutral(res.kind) || res.kind === 'miss';
-    fx.word(pick(m.words[blocked]), x, alone ? top : top - 60 * u, { size: 46, color: blocked === 'shield' ? '#cfe3f2' : '#efc4ff' });
+    // Said higher up when the strike also did something else, which has its own word: a big one for a parcel.
+    const alone = res.kind === 'blocked' || res.kind === 'miss';
+    fx.word(pick(m.words[blocked]), x, top - (opened ? 115 : alone ? 0 : 60) * u, { size: 46, color: blocked === 'shield' ? '#cfe3f2' : '#efc4ff' });
     if (blocked === 'shield') {
       sound.clang();
       fx.burst(x, y, u, ['#ffffff', '#cfe3f2', '#ffd45c'], 20);
