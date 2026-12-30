@@ -761,6 +761,13 @@ describe('the game in Chrome', { concurrency: 4 }, () => {
     assert.equal(await page.isVisible('#menu [data-vibration]'), false);
   });
 
+  test('the keyboard shortcuts are listed on a computer, also in a narrow window, but not on a phone', async (t) => {
+    const computer = await open(t, { viewport: PHONE.viewport });
+    assert.equal(await computer.isVisible('.keys'), true);
+    const phone = await open(t, PHONE);
+    assert.equal(await phone.isVisible('.keys'), false);
+  });
+
   test('at night a mouse still strikes with a single click', async (t) => {
     const page = await open(t);
     await start(page);
