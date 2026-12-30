@@ -117,7 +117,9 @@ body:not([data-screen='menu']) #menu { display: none; }
 .howto li + li { margin-top: 3px; }
 .keys { margin-top: 14px; font-size: 0.9375rem; display: flex; flex-wrap: wrap; gap: 6px 14px; color: var(--ink-soft); }
 .keys span { white-space: nowrap; }
-/* By the main input, not by the width: a narrow window on a computer keeps the shortcuts. */
+/* By the main input, not by the width: a narrow window on a computer keeps the shortcuts.
+   Unlike touchScreen in js/app.js, this is `pointer` on purpose, not `any-pointer`: a laptop with a touch screen
+   has a keyboard, so it keeps them too. */
 @media (pointer: coarse) { .keys { display: none; } }
 kbd { font: 700 0.875rem/1 var(--text); color: var(--ink); border: 2px solid var(--ink); border-radius: 3px; padding: 2px 6px; background: #fffaf0; white-space: nowrap; }
 .about { margin-top: 6px; font-size: 1rem; text-wrap: pretty; }
